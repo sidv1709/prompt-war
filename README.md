@@ -10,6 +10,7 @@ An AI-powered Career OS initially designed for Class 10 students in India.
 polaris/
 ├── .env.example        # Reference environment variables (no secrets)
 ├── .gitignore          # Git ignore rules for dependencies, build artifacts, and .env files
+├── package.json        # Root development scripts (concurrently, build, typecheck)
 ├── backend/            # Node.js + Express + TypeScript API server
 │   ├── .env.example
 │   ├── package.json
@@ -47,22 +48,38 @@ cp backend/.env.example backend/.env
 cp frontend/.env.example frontend/.env
 ```
 
-### 2. Run the Backend
+### 2. Install Dependencies
+
+Install root tooling and package dependencies from the repository root:
 
 ```bash
-cd backend
 npm install
+npm --prefix backend install
+npm --prefix frontend install
+```
+
+### 3. Run Both Servers Together (Recommended)
+
+Start both the backend (`http://localhost:5000`) and frontend (`http://localhost:5173`) simultaneously from the repository root:
+
+```bash
 npm run dev
 ```
 
-Verify the health-check endpoint at `http://localhost:5000/api/health`.
+- Backend health check: `http://localhost:5000/api/health`
+- Frontend app: `http://localhost:5173` (proxies `/api` requests to the backend)
 
-### 3. Run the Frontend
+### 4. Root-Level Scripts
+
+From the repository root, you can also run:
 
 ```bash
-cd frontend
-npm install
-npm run dev
+npm run typecheck          # Type-check both backend and frontend
+npm run build              # Build both backend and frontend
+npm run dev:backend        # Start only the backend dev server
+npm run dev:frontend       # Start only the frontend dev server
+npm run typecheck:backend  # Type-check only the backend
+npm run typecheck:frontend # Type-check only the frontend
+npm run build:backend      # Build only the backend
+npm run build:frontend     # Build only the frontend
 ```
-
-Open `http://localhost:5173` in your browser.
