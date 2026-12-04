@@ -49,9 +49,17 @@ function serializeContext(ctx: StudentContextPayload): string {
 
 function fallbackReasonOf(err: unknown): string {
   if (isAIServiceError(err)) {
-    return err.message;
+    console.warn(`[polaris-ai] Falling back (${err.code}): ${err.message}`);
+    if (err.code === "TIMEOUT") {
+      return "Live AI personalization took a little too long, so you're seeing curated suggestions right now.";
+    }
+    if (err.code === "RATE_LIMITED") {
+      return "Live AI personalization is busy right now, so you're seeing curated suggestions.";
+    }
+    return "You're exploring curated suggestions right now. Live AI personalization is temporarily unavailable.";
   }
-  return "Live AI service is currently unavailable.";
+  console.warn("[polaris-ai] Falling back due to unexpected error.");
+  return "You're exploring curated suggestions right now. Live AI personalization is temporarily unavailable.";
 }
 
 const EXPERIENCE_TYPES = [
@@ -106,7 +114,7 @@ export class PolarisAIService {
       return {
         source: "fallback",
         fallbackReason: fallbackReasonOf(err),
-        data: getFallbackInterests(round),
+        data: getFallbackInterests(round, ctx),
       };
     }
   }

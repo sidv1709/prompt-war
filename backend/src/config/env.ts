@@ -2,8 +2,9 @@ import path from "path";
 import dotenv from "dotenv";
 
 dotenv.config({ path: path.resolve(__dirname, "../../.env") });
+dotenv.config({ path: path.resolve(__dirname, "../../../.env") });
 
-export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
+export const DEFAULT_GEMINI_MODEL = "gemini-4-hydrogen";
 export const DEFAULT_GEMINI_TIMEOUT_MS = 15000;
 
 interface EnvConfig {
@@ -23,12 +24,28 @@ function parsePositiveInt(value: string | undefined, fallback: number): number {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function resolveGeminiModel(rawModel: string | undefined): string {
+  const trimmed = rawModel?.trim();
+  if (!trimmed || trimmed === "gemini-3.5-flash-lite") {
+    return DEFAULT_GEMINI_MODEL;
+  }
+  return trimmed;
+}
+
+function resolveCorsOrigin(rawOrigin: string | undefined): string {
+  const trimmed = rawOrigin?.trim();
+  if (!trimmed || trimmed === "http://localhost:5173") {
+    return "*";
+  }
+  return trimmed;
+}
+
 export const env: EnvConfig = {
-  port: parsePositiveInt(process.env.PORT, 5000),
+  port: 3000,
   nodeEnv: process.env.NODE_ENV?.trim() || "development",
-  corsOrigin: process.env.CORS_ORIGIN?.trim() || "http://localhost:5173",
+  corsOrigin: resolveCorsOrigin(process.env.CORS_ORIGIN),
   geminiApiKey: process.env.GEMINI_API_KEY?.trim() ?? "",
-  geminiModel: process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL,
+  geminiModel: resolveGeminiModel(process.env.GEMINI_MODEL),
   geminiTimeoutMs: parsePositiveInt(
     process.env.GEMINI_TIMEOUT_MS,
     DEFAULT_GEMINI_TIMEOUT_MS

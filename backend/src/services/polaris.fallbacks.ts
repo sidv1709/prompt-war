@@ -1,4 +1,5 @@
 import type {
+  CareerDirection,
   CareerIntersection,
   CareerRoadmap,
   ExperienceScenario,
@@ -7,32 +8,117 @@ import type {
   StudentContextPayload,
 } from "../types/polaris.types";
 
-export function getFallbackInterests(round: 2 | 3): {
+function normalizeTokens(ctx?: StudentContextPayload): string[] {
+  if (!ctx) return [];
+  const raw = [
+    ...ctx.selectedInterests,
+    ctx.optionalInterest ?? "",
+    ...(ctx.exploredIntersections ?? []),
+    ctx.targetDirection ?? "",
+  ]
+    .join(" ")
+    .toLowerCase();
+  return raw.split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+function hasAny(tokens: string[], fullText: string, keywords: string[]): boolean {
+  return keywords.some(
+    (kw) => tokens.includes(kw) || fullText.includes(kw)
+  );
+}
+
+function pickMatchedInterests(
+  selected: string[],
+  keywords: string[],
+  minFallbackCount = 2
+): string[] {
+  const matched = selected.filter((item) => {
+    const lower = item.toLowerCase();
+    return keywords.some((kw) => lower.includes(kw));
+  });
+  if (matched.length >= 2) {
+    return matched.slice(0, 4);
+  }
+  if (matched.length === 1) {
+    const extras = selected.filter((s) => !matched.includes(s));
+    return [...matched, ...extras].slice(0, Math.min(3, selected.length));
+  }
+  return selected.slice(0, minFallbackCount);
+}
+
+export function getFallbackInterests(
+  round: 2 | 3,
+  ctx?: StudentContextPayload
+): {
   promptLabel: string;
   options: string[];
 } {
+  const tokens = normalizeTokens(ctx);
+  const fullText = [
+    ...(ctx?.selectedInterests ?? []),
+    ctx?.optionalInterest ?? "",
+  ]
+    .join(" ")
+    .toLowerCase();
+
   if (round === 2) {
+    const customPool: string[] = [];
+
+    if (hasAny(tokens, fullText, ["space", "astronomy", "physics", "planet"])) {
+      customPool.push(
+        "Simulating planetary orbits & light curves",
+        "Exploring satellite telemetry & Earth observation"
+      );
+    }
+    if (hasAny(tokens, fullText, ["tech", "code", "program", "robot", "math"])) {
+      customPool.push(
+        "Writing small programs to test scientific ideas",
+        "Building interactive web tools or simple circuits"
+      );
+    }
+    if (hasAny(tokens, fullText, ["art", "design", "music", "story", "visual"])) {
+      customPool.push(
+        "Turning raw data into visuals or soundscapes",
+        "Designing intuitive everyday apps & stories"
+      );
+    }
+    if (hasAny(tokens, fullText, ["people", "help", "social", "psych"])) {
+      customPool.push(
+        "Understanding why people adopt new habits",
+        "Designing accessible community solutions"
+      );
+    }
+    if (hasAny(tokens, fullText, ["bio", "nature", "eco", "health", "wild"])) {
+      customPool.push(
+        "Mapping local ecosystems with sensor data",
+        "Investigating patterns in genetics or public health"
+      );
+    }
+
+    const basePool = [
+      "Visualizing space & satellite data",
+      "Designing everyday apps & interfaces",
+      "Analyzing human behavior & habits",
+      "Building simple robots or circuits",
+      "Protecting local ecosystems",
+      "Writing interactive stories",
+      "Turning data into music or visuals",
+      "Running a small student project",
+      "Solving logic & pattern puzzles",
+      "Helping classmates learn new skills",
+    ];
+
+    const merged = Array.from(new Set([...customPool, ...basePool])).slice(0, 10);
+
     return {
       promptLabel:
-        "Here are specific activities and topics to spark curiosity (curated exploration set):",
-      options: [
-        "Visualizing space & satellite data",
-        "Designing everyday apps & interfaces",
-        "Analyzing human behavior & habits",
-        "Building simple robots or circuits",
-        "Protecting local ecosystems",
-        "Writing interactive stories",
-        "Turning data into music or visuals",
-        "Running a small student project",
-        "Solving logic & pattern puzzles",
-        "Helping classmates learn new skills",
-      ],
+        "Tap specific activities or sparks that make you curious to try:",
+      options: merged,
     };
   }
 
   return {
-    promptLabel:
-      "What kind of work or impact feels motivating right now? (curated exploration set):",
+    promptLabel: "What kind of work or impact feels motivating right now?",
     options: [
       "Making complex ideas easy to understand",
       "Inventing practical tools people use daily",
@@ -46,28 +132,102 @@ export function getFallbackInterests(round: 2 | 3): {
   };
 }
 
-export function getFallbackIntersections(
-  ctx: StudentContextPayload
-): CareerIntersection[] {
-  const interests =
-    ctx.selectedInterests.length > 0
-      ? ctx.selectedInterests
-      : ["Curiosity", "Technology", "Creativity"];
+interface IntersectionCandidate {
+  keywords: string[];
+  build: (connected: string[]) => CareerIntersection;
+}
 
-  return [
-    {
-      id: "int-ux-psychology",
-      fieldName: "Human-Centered Product & Experience Design",
-      connectedInterests: interests.slice(0, 2),
+const INTERSECTION_CATALOG: IntersectionCandidate[] = [
+  {
+    keywords: ["space", "astro", "orbit", "satellite", "planet", "physics", "star"],
+    build: (connected) => ({
+      id: "int-astro-data",
+      fieldName: "Astronomical Data Science & Satellite Telemetry",
+      connectedInterests: connected,
       distinction: "established-interdisciplinary",
       distinctionNote:
-        "Established interdisciplinary field combining psychology, visual design, and technology.",
+        "Established interdisciplinary domain across space agencies (like ISRO), observatories, and remote-sensing analytics.",
       explanation:
-        "Explores how people think, feel, and interact with digital tools, turning observations about human behavior into intuitive products.",
+        "Combines physics, computing, and pattern analysis to decode telescope signals, satellite imagery, and orbital mechanics.",
       realWorldActivities: [
-        "Sketching app flows and testing them with real users",
-        "Interviewing people to understand what confuses or delights them",
-        "Designing accessible layouts for diverse learners",
+        "Detecting exoplanets or cosmic events from telescope brightness logs",
+        "Processing satellite imagery for weather, oceans, and urban planning",
+        "Writing simulation code to model orbital trajectories",
+      ],
+      establishedRoles: [
+        "Space Systems Analyst",
+        "Remote Sensing Specialist",
+        "Scientific Computing Engineer",
+      ],
+      suggestedExperienceType: "pattern-interpretation",
+      suggestedExperienceTopic: "Starlight Dip Observation Log",
+    }),
+  },
+  {
+    keywords: ["program", "code", "tech", "logic", "math", "algorithm", "robot", "physics", "build"],
+    build: (connected) => ({
+      id: "int-scientific-computing",
+      fieldName: "Scientific Computing & Simulation Engineering",
+      connectedInterests: connected,
+      distinction: "established-interdisciplinary",
+      distinctionNote:
+        "Well-established technical discipline bridging software engineering, mathematics, and physical sciences.",
+      explanation:
+        "Builds reliable software pipelines, digital twins, and models that help scientists and engineers test ideas before building hardware.",
+      realWorldActivities: [
+        "Turning physical equations into interactive computer simulations",
+        "Designing clean signal-processing and verification pipelines",
+        "Testing edge cases and debugging complex systems step by step",
+      ],
+      establishedRoles: [
+        "Simulation Software Engineer",
+        "Robotics Systems Developer",
+        "Computational Analyst",
+      ],
+      suggestedExperienceType: "logic-puzzle",
+      suggestedExperienceTopic: "Orbital Relay Signal Pipeline",
+    }),
+  },
+  {
+    keywords: ["bio", "nature", "eco", "health", "wild", "planet", "environment"],
+    build: (connected) => ({
+      id: "int-bio-eco",
+      fieldName: "Computational Biology & Environmental Sensing",
+      connectedInterests: connected,
+      distinction: "established-interdisciplinary",
+      distinctionNote:
+        "Established scientific and computing field applied in public health, ecology, and climate conservation.",
+      explanation:
+        "Pairs life-science curiosity with data and planning to protect ecosystems, track biodiversity, or decode biological patterns.",
+      realWorldActivities: [
+        "Tracking water quality, forest cover, or wildlife recovery trends",
+        "Balancing ecological restoration budgets with community action",
+        "Collaborating with field researchers to spot early warning signals",
+      ],
+      establishedRoles: [
+        "Bioinformatics Analyst",
+        "Environmental Data Planner",
+        "Conservation Technologist",
+      ],
+      suggestedExperienceType: "resource-allocation",
+      suggestedExperienceTopic: "Urban Lake Conservation Budget",
+    }),
+  },
+  {
+    keywords: ["design", "art", "people", "user", "app", "help", "psych", "interface"],
+    build: (connected) => ({
+      id: "int-ux-psychology",
+      fieldName: "Human-Centered Product & Experience Design",
+      connectedInterests: connected,
+      distinction: "established-interdisciplinary",
+      distinctionNote:
+        "Established interdisciplinary field combining psychology, visual design, and software.",
+      explanation:
+        "Explores how people think, feel, and interact with digital or physical spaces so tools feel intuitive and inclusive.",
+      realWorldActivities: [
+        "Designing calm layouts and testing prototypes with real learners",
+        "Balancing user needs against time, budget, and accessibility limits",
+        "Translating messy workflows into clear step-by-step experiences",
       ],
       establishedRoles: [
         "UX Researcher",
@@ -75,56 +235,98 @@ export function getFallbackIntersections(
         "Interaction Designer",
       ],
       suggestedExperienceType: "design-planning",
-      suggestedExperienceTopic: "Community Learning Space & Digital Kiosk",
-    },
-    {
-      id: "int-bioinformatics",
-      fieldName: "Computational Biology & Health Data",
-      connectedInterests:
-        interests.length >= 3
-          ? [interests[0], interests[2]]
-          : ["Science", "Technology"],
-      distinction: "established-interdisciplinary",
-      distinctionNote:
-        "Well-established scientific and computing discipline used in genomics and healthcare.",
-      explanation:
-        "Applies programming, statistics, and pattern recognition to biological puzzles such as understanding ecosystems, genetics, or public health.",
-      realWorldActivities: [
-        "Spotting patterns in biological or environmental datasets",
-        "Using code to model how populations or cells behave",
-        "Collaborating with biologists to test research hypotheses",
-      ],
-      establishedRoles: [
-        "Bioinformatics Analyst",
-        "Health Data Scientist",
-        "Computational Biologist",
-      ],
-      suggestedExperienceType: "pattern-interpretation",
-      suggestedExperienceTopic: "Simulated Exoplanet & Ecological Signal Analysis",
-    },
-    {
+      suggestedExperienceTopic: "Neighborhood Discovery Library",
+    }),
+  },
+  {
+    keywords: ["music", "sound", "story", "media", "visual", "art", "space", "science"],
+    build: (connected) => ({
       id: "int-sonification",
-      fieldName: "Scientific Storytelling & Data Sonification",
-      connectedInterests: interests.slice(0, 3),
+      fieldName: "Science Storytelling & Data Sonification",
+      connectedInterests: connected,
       distinction: "emerging-niche",
       distinctionNote:
-        "Emerging niche specialization often practiced inside science communication, media labs, or research outreach rather than as a standalone job title.",
+        "Emerging niche specialization practiced inside observatories, science museums, and interactive media labs rather than as a common standalone job title.",
       explanation:
-        "Translates complex scientific measurements—like space telescope readings or climate trends—into sound, interactive visuals, or stories anyone can feel.",
+        "Translates complex scientific measurements—like starlight readings or climate trends—into soundscapes, interactive visuals, or human stories.",
       realWorldActivities: [
-        "Mapping real sensor readings to musical tones or animations",
-        "Building interactive explainers for museums or digital media",
-        "Collaborating with scientists to communicate discoveries clearly",
+        "Mapping real sensor readings to musical pitch, visuals, or motion",
+        "Building interactive explainers for classrooms and science centers",
+        "Collaborating with researchers to make discoveries accessible",
       ],
       establishedRoles: [
         "Science Communicator",
         "Creative Technologist",
         "Data Visualization Designer",
       ],
-      suggestedExperienceType: "resource-allocation",
-      suggestedExperienceTopic: "Interactive Science Exhibition Budget",
-    },
-  ];
+      suggestedExperienceType: "pattern-interpretation",
+      suggestedExperienceTopic: "Turning Cosmic Readings Into Clear Stories",
+    }),
+  },
+  {
+    keywords: ["business", "social", "help", "people", "community", "organ", "teach"],
+    build: (connected) => ({
+      id: "int-social-product",
+      fieldName: "Civic Innovation & Ethical Product Strategy",
+      connectedInterests: connected,
+      distinction: "established-interdisciplinary",
+      distinctionNote:
+        "Growing interdisciplinary practice across ed-tech, civic startups, and public-interest organizations.",
+      explanation:
+        "Navigates real human trade-offs to design services, learning tools, and organizations that work fairly for diverse communities.",
+      realWorldActivities: [
+        "Listening to students, families, and teachers before building solutions",
+        "Weighing access, affordability, and sustainability trade-offs",
+        "Coordinating teams around practical social impact",
+      ],
+      establishedRoles: [
+        "Product Strategist",
+        "Social Impact Analyst",
+        "Learning Experience Lead",
+      ],
+      suggestedExperienceType: "human-decision",
+      suggestedExperienceTopic: "Designing an Accessible School App",
+    }),
+  },
+];
+
+export function getFallbackIntersections(
+  ctx: StudentContextPayload
+): CareerIntersection[] {
+  const selected =
+    ctx.selectedInterests.length > 0
+      ? ctx.selectedInterests
+      : ["Curiosity", "Problem solving"];
+  const tokens = normalizeTokens(ctx);
+  const fullText = [
+    ...selected,
+    ctx.optionalInterest ?? "",
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  const scored = INTERSECTION_CATALOG.map((candidate) => {
+    const matchedInterests = selected.filter((interest) => {
+      const lower = interest.toLowerCase();
+      return candidate.keywords.some((kw) => lower.includes(kw));
+    });
+    const textHits = candidate.keywords.filter(
+      (kw) => tokens.includes(kw) || fullText.includes(kw)
+    ).length;
+
+    const score = matchedInterests.length * 3 + textHits;
+    return { candidate, matchedInterests, score };
+  }).sort((a, b) => b.score - a.score);
+
+  const topThree = scored.slice(0, 3);
+
+  return topThree.map(({ candidate, matchedInterests }) => {
+    const connected =
+      matchedInterests.length > 0
+        ? matchedInterests.slice(0, 4)
+        : pickMatchedInterests(selected, candidate.keywords, 2);
+    return candidate.build(connected);
+  });
 }
 
 export function getFallbackExperience(
@@ -380,97 +582,174 @@ export function getFallbackReflection(
 ): ReflectionPayload {
   const interests =
     ctx.selectedInterests.length > 0
-      ? ctx.selectedInterests.slice(0, 4)
+      ? ctx.selectedInterests.slice(0, 5)
       : ["Problem solving", "Curiosity", "Understanding systems"];
 
-  return {
-    summary:
-      "You are exploring with an open mind rather than forcing a premature label—that is a healthy way to start Class 10. Your choices point toward combining curiosity about how systems work with real-world human or creative impact.",
-    evolvingThemes: interests,
-    directions: [
-      {
-        id: "dir-ux-product",
-        title: "Human-Centered Technology & Product Design",
-        isBroadeningAlternative: false,
-        whatProfessionalsDo:
-          "Research how people interact with apps or services, prototype clear interfaces, and collaborate with engineers to solve everyday problems.",
-        whyItMayInterestYou:
-          "Blends curiosity about people with practical problem-solving and visual structure.",
-        evidenceFromJourney: [
-          `Explored themes including ${interests.slice(0, 2).join(" and ")}`,
-          "Engaged with structured decision-making and user needs",
-        ],
-        skillsToExplore: [
-          "Visual wireframing",
-          "User interviewing",
-          "Basic HTML/CSS or logic",
-        ],
-        potentialChallenges: [
-          "Requires balancing user empathy with technical and business constraints",
-          "Feedback cycles can feel ambiguous at first",
-        ],
-        alternativeRelatedCareers: [
-          "UX Researcher",
-          "Product Manager",
-          "Design Technologist",
-        ],
-        suggestedExperienceType: "design-planning",
-      },
-      {
-        id: "dir-data-science",
-        title: "Applied Data & Environmental/Scientific Analysis",
-        isBroadeningAlternative: false,
-        whatProfessionalsDo:
-          "Collect, clean, and interpret real-world data to uncover patterns in climate, healthcare, space, or consumer behavior.",
-        whyItMayInterestYou:
-          "Turns curiosity and pattern-spotting into concrete evidence that guides decisions.",
-        evidenceFromJourney: [
-          "Showed interest in exploring how things work beneath the surface",
-        ],
-        skillsToExplore: [
-          "Spreadsheet modeling",
-          "Python basics",
-          "Statistical thinking",
-        ],
-        potentialChallenges: [
-          "Involves patience with messy data and debugging",
-          "Requires comfort with quantitative reasoning over time",
-        ],
-        alternativeRelatedCareers: [
-          "Bioinformatics Analyst",
-          "Climate Data Specialist",
-          "Operations Analyst",
-        ],
-        suggestedExperienceType: "pattern-interpretation",
-      },
-      {
-        id: "dir-science-comm",
-        title: "Science Communication & Interactive Media",
-        isBroadeningAlternative: true,
-        whatProfessionalsDo:
-          "Translate complex scientific, technical, or social ideas into museum exhibits, interactive articles, documentaries, or educational tools.",
-        whyItMayInterestYou:
-          "Broadens your horizon by showing how analytical curiosity and storytelling work together without locking you into a single narrow track.",
-        evidenceFromJourney: [
-          "Openness to interdisciplinary connections rather than one rigid box",
-        ],
-        skillsToExplore: [
-          "Clear writing & visual storytelling",
-          "Basic data visualization",
-          "Research synthesis",
-        ],
-        potentialChallenges: [
-          "Often involves building a portfolio across multiple mediums",
-          "Career paths are less standardized than traditional degrees",
-        ],
-        alternativeRelatedCareers: [
-          "Museum Exhibit Designer",
-          "Educational Technologist",
-          "Technical Writer",
-        ],
-        suggestedExperienceType: "human-decision",
-      },
+  const tokens = normalizeTokens(ctx);
+  const fullText = [
+    ...interests,
+    ctx.optionalInterest ?? "",
+    ...(ctx.exploredIntersections ?? []),
+  ]
+    .join(" ")
+    .toLowerCase();
+
+  const hasSpaceOrPhysics = hasAny(tokens, fullText, [
+    "space",
+    "astro",
+    "physics",
+    "orbit",
+    "satellite",
+    "math",
+  ]);
+  const hasTech = hasAny(tokens, fullText, [
+    "tech",
+    "program",
+    "code",
+    "logic",
+    "robot",
+    "data",
+  ]);
+  const hasDesignOrHuman = hasAny(tokens, fullText, [
+    "design",
+    "art",
+    "music",
+    "story",
+    "people",
+    "help",
+  ]);
+
+  const directions: CareerDirection[] = [];
+
+  if (hasSpaceOrPhysics || hasTech) {
+    directions.push({
+      id: "dir-scientific-computing",
+      title: hasSpaceOrPhysics
+        ? "Astronomical Data Science & Scientific Computing"
+        : "Systems Engineering & Applied Data Analysis",
+      isBroadeningAlternative: false,
+      whatProfessionalsDo:
+        "Write code, analyze real sensor or observation data, and build models that uncover patterns in space, climate, or everyday software.",
+      whyItMayInterestYou: `Connects directly with your curiosity around ${interests.slice(0, 3).join(", ")}.`,
+      evidenceFromJourney: [
+        `Selected ${interests.slice(0, 3).join(", ")} in your Constellation`,
+        ...(ctx.experienceFeedback?.length
+          ? [`Explored ${ctx.experienceFeedback[0].title}`]
+          : ["Showed curiosity for structured problem solving"]),
+      ],
+      skillsToExplore: [
+        "Python & spreadsheet data exploration",
+        "Logic & step-by-step problem decomposition",
+        "Visualizing measurements clearly",
+      ],
+      potentialChallenges: [
+        "Requires patience while debugging data or math formulas",
+        "Builds gradually over Class 11–12 and college foundations",
+      ],
+      alternativeRelatedCareers: [
+        "Remote Sensing Analyst",
+        "Simulation Developer",
+        "Quantitative Research Analyst",
+      ],
+      suggestedExperienceType: hasSpaceOrPhysics
+        ? "pattern-interpretation"
+        : "logic-puzzle",
+    });
+  }
+
+  if (hasDesignOrHuman || directions.length < 2) {
+    directions.push({
+      id: "dir-ux-product",
+      title: "Human-Centered Technology & Product Design",
+      isBroadeningAlternative: false,
+      whatProfessionalsDo:
+        "Research how people interact with apps or tools, prototype clear interfaces, and collaborate with engineers to solve everyday problems.",
+      whyItMayInterestYou:
+        "Blends curiosity about people and creativity with practical problem-solving.",
+      evidenceFromJourney: [
+        `Explored themes including ${interests.slice(0, 2).join(" and ")}`,
+        "Engaged with human-centered trade-offs and design structure",
+      ],
+      skillsToExplore: [
+        "Visual wireframing",
+        "User interviewing",
+        "Interactive web basics",
+      ],
+      potentialChallenges: [
+        "Requires balancing user empathy with technical constraints",
+        "Feedback cycles often involve iterating on early drafts",
+      ],
+      alternativeRelatedCareers: [
+        "UX Researcher",
+        "Product Manager",
+        "Design Technologist",
+      ],
+      suggestedExperienceType: "design-planning",
+    });
+  }
+
+  if (directions.length < 2) {
+    directions.push({
+      id: "dir-data-science",
+      title: "Applied Data & Environmental Analysis",
+      isBroadeningAlternative: false,
+      whatProfessionalsDo:
+        "Collect, clean, and interpret real-world data to uncover patterns in climate, healthcare, or urban systems.",
+      whyItMayInterestYou:
+        "Turns curiosity and pattern-spotting into concrete evidence that guides decisions.",
+      evidenceFromJourney: [
+        "Showed interest in exploring how systems work beneath the surface",
+      ],
+      skillsToExplore: [
+        "Spreadsheet modeling",
+        "Python basics",
+        "Statistical thinking",
+      ],
+      potentialChallenges: [
+        "Involves patience with messy data and verification",
+        "Requires comfort with quantitative reasoning over time",
+      ],
+      alternativeRelatedCareers: [
+        "Bioinformatics Analyst",
+        "Climate Data Specialist",
+        "Operations Analyst",
+      ],
+      suggestedExperienceType: "resource-allocation",
+    });
+  }
+
+  directions.push({
+    id: "dir-science-comm",
+    title: "Science Communication & Interactive Media",
+    isBroadeningAlternative: true,
+    whatProfessionalsDo:
+      "Translate complex scientific, technical, or social ideas into museum exhibits, interactive articles, documentaries, or educational tools.",
+    whyItMayInterestYou:
+      "Broadens your horizon by showing how analytical curiosity and storytelling work together without locking you into a single narrow track.",
+    evidenceFromJourney: [
+      "Openness to connecting multiple interests rather than picking one rigid box",
     ],
+    skillsToExplore: [
+      "Clear writing & visual storytelling",
+      "Basic data visualization",
+      "Research synthesis",
+    ],
+    potentialChallenges: [
+      "Often involves building a portfolio across multiple mediums",
+      "Career paths are less standardized than traditional degrees",
+    ],
+    alternativeRelatedCareers: [
+      "Museum Exhibit Designer",
+      "Educational Technologist",
+      "Technical Writer",
+    ],
+    suggestedExperienceType: "human-decision",
+  });
+
+  return {
+    summary: `You explored with an open mind rather than forcing a premature label—an ideal mindset in Class 10. Your constellation points toward combining ${interests.slice(0, 3).join(", ")} with hands-on problem solving.`,
+    evolvingThemes: interests,
+    directions,
   };
 }
 
@@ -495,7 +774,7 @@ export function getFallbackRoadmap(
           "Explore without locking yourself in—build habits of observing, asking questions, and making small things.",
         highlights: [
           "Try 1–2 beginner mini-projects connected to your curiosity",
-          "Compare Class 11–12 subject combinations with teachers/parents",
+          "Compare Class 11–12 subject combinations with teachers and family",
         ],
       },
       {

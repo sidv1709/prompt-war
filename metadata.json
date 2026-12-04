@@ -1,0 +1,8 @@
+{
+  "name": "Polaris",
+  "description": "Polaris — AI-powered Career OS for Class 10 students in India.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

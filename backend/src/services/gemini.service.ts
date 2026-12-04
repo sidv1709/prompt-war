@@ -1,4 +1,8 @@
-import { GoogleGenAI, type GenerateContentConfig } from "@google/genai";
+import {
+  GoogleGenAI,
+  ThinkingLevel,
+  type GenerateContentConfig,
+} from "@google/genai";
 import { env } from "../config/env";
 import { AIServiceError, normalizeAIError } from "./ai.errors";
 import type {
@@ -21,13 +25,14 @@ const DEFAULT_TEMPERATURE = 0.2;
  * runtime validation, and secret-safe error normalization.
  */
 export class GeminiAIService {
-  private readonly apiKey: string;
+  private readonly explicitApiKey?: string;
   private readonly defaultModel: string;
   private readonly defaultTimeoutMs: number;
   private client: GoogleGenAI | null = null;
+  private cachedClientKey = "";
 
   constructor(options: GeminiAIServiceOptions = {}) {
-    this.apiKey = (options.apiKey ?? env.geminiApiKey).trim();
+    this.explicitApiKey = options.apiKey;
     this.defaultModel =
       (options.defaultModel ?? env.geminiModel).trim() || env.geminiModel;
 
@@ -38,19 +43,28 @@ export class GeminiAIService {
         : env.geminiTimeoutMs;
   }
 
+  private resolveApiKey(): string {
+    const raw =
+      this.explicitApiKey !== undefined
+        ? this.explicitApiKey
+        : process.env.GEMINI_API_KEY;
+    return (raw ?? "").trim();
+  }
+
   /**
    * Returns non-sensitive configuration metadata for diagnostics.
    */
   getConfigSummary(): AIServiceConfigSummary {
     return {
-      configured: this.apiKey.length > 0,
+      configured: this.resolveApiKey().length > 0,
       model: this.defaultModel,
       timeoutMs: this.defaultTimeoutMs,
     };
   }
 
   private getClient(): GoogleGenAI {
-    if (!this.apiKey) {
+    const apiKey = this.resolveApiKey();
+    if (!apiKey) {
       throw new AIServiceError(
         "MISSING_API_KEY",
         "GEMINI_API_KEY is not configured.",
@@ -59,8 +73,16 @@ export class GeminiAIService {
       );
     }
 
-    if (!this.client) {
-      this.client = new GoogleGenAI({ apiKey: this.apiKey });
+    if (!this.client || this.cachedClientKey !== apiKey) {
+      this.client = new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          headers: {
+            "User-Agent": "aistudio-build",
+          },
+        },
+      });
+      this.cachedClientKey = apiKey;
     }
     return this.client;
   }
@@ -111,6 +133,7 @@ export class GeminiAIService {
     }
 
     const model = request.model?.trim() || this.defaultModel;
+    const isGemini4 = model.startsWith("gemini-4");
     const client = this.getClient();
     const controller = new AbortController();
     let timedOut = false;
@@ -123,10 +146,18 @@ export class GeminiAIService {
     try {
       const config: GenerateContentConfig = {
         abortSignal: controller.signal,
-        httpOptions: { timeout: timeoutMs },
+        httpOptions: {
+          timeout: timeoutMs,
+          headers: { "User-Agent": "aistudio-build" },
+        },
         responseMimeType: "application/json",
-        temperature: request.temperature ?? DEFAULT_TEMPERATURE,
       };
+
+      if (isGemini4) {
+        config.thinkingConfig = { thinkingLevel: ThinkingLevel.LOW };
+      } else {
+        config.temperature = request.temperature ?? DEFAULT_TEMPERATURE;
+      }
 
       if (systemInstruction) {
         config.systemInstruction = systemInstruction;
@@ -137,7 +168,7 @@ export class GeminiAIService {
       if (request.responseJsonSchema !== undefined) {
         config.responseJsonSchema = request.responseJsonSchema;
       }
-      if (request.maxOutputTokens !== undefined) {
+      if (!isGemini4 && request.maxOutputTokens !== undefined) {
         config.maxOutputTokens = request.maxOutputTokens;
       }
 

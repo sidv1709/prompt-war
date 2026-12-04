@@ -9,9 +9,22 @@ import type {
   UncertaintyAction,
 } from "../types/polaris";
 
-const API_BASE =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ||
-  "";
+function resolveApiBase(): string {
+  const configured = (
+    import.meta.env.VITE_API_BASE_URL as string | undefined
+  )
+    ?.trim()
+    .replace(/\/$/, "");
+  if (!configured) {
+    return "";
+  }
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(configured)) {
+    return "";
+  }
+  return configured;
+}
+
+const API_BASE = resolveApiBase();
 
 const inFlightRequests = new Map<string, Promise<unknown>>();
 

@@ -1,17 +1,631 @@
-import "./App.css";
+import { useEffect, useState } from "react";
+import { StageArrival } from "./components/StageArrival";
+import { StageConstellation } from "./components/StageConstellation";
+import { StageExperience } from "./components/StageExperience";
+import { StageIntersection } from "./components/StageIntersection";
+import { StagePathways } from "./components/StagePathways";
+import { StageReflection } from "./components/StageReflection";
+import { StageTrajectory } from "./components/StageTrajectory";
+import { StageUnderstand } from "./components/StageUnderstand";
+import { StarfieldShell } from "./components/StarfieldShell";
+import { DEMO_JOURNEY_STATE } from "./data/demoJourney";
+import { INDIAN_PATHWAYS } from "./data/pathways";
+import {
+  fetchExperienceScenario,
+  fetchIntersections,
+  fetchNextInterests,
+  fetchReflection,
+  fetchRoadmap,
+} from "./services/api";
+import {
+  STAGE_ORDER,
+  clearSavedJourney,
+  createInitialJourneyState,
+  loadSavedJourney,
+  saveJourney,
+} from "./services/storage";
+import type {
+  CareerIntersection,
+  ExperienceFeedback,
+  ExperienceType,
+  JourneyStage,
+  PolarisJourneyState,
+  StartingStateId,
+  UncertaintyAction,
+} from "./types/polaris";
 
-function App() {
+export function App() {
+  const [savedSnapshot, setSavedSnapshot] = useState<PolarisJourneyState | null>(
+    () => loadSavedJourney()
+  );
+  const [isDemoMode, setIsDemoMode] = useState(false);
+  const [journey, setJourney] = useState<PolarisJourneyState>(() =>
+    createInitialJourneyState()
+  );
+
+  const [displayedStage, setDisplayedStage] = useState<JourneyStage>(
+    () => journey.currentStage
+  );
+  const [isStageExiting, setIsStageExiting] = useState(false);
+  const [hasPlayedArrivalIntro, setHasPlayedArrivalIntro] = useState(false);
+
+  const [loadingStage, setLoadingStage] = useState<JourneyStage | null>(null);
+  const [stageError, setStageError] = useState<string | null>(null);
+  const [fallbackReasons, setFallbackReasons] = useState<
+    Partial<Record<string, string>>
+  >({});
+
+  useEffect(() => {
+    if (!isDemoMode && journey.highestStageIndex > 0) {
+      saveJourney(journey);
+      setSavedSnapshot(journey);
+    }
+  }, [journey, isDemoMode]);
+
+  useEffect(() => {
+    if (journey.currentStage === displayedStage) {
+      setIsStageExiting(false);
+      return;
+    }
+
+    const reducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    if (reducedMotion) {
+      if (displayedStage === "arrival") {
+        setHasPlayedArrivalIntro(true);
+      }
+      setDisplayedStage(journey.currentStage);
+      setIsStageExiting(false);
+      window.scrollTo({ top: 0 });
+      return;
+    }
+
+    setIsStageExiting(true);
+    const timer = window.setTimeout(() => {
+      if (displayedStage === "arrival") {
+        setHasPlayedArrivalIntro(true);
+      }
+      setDisplayedStage(journey.currentStage);
+      setIsStageExiting(false);
+      window.scrollTo({ top: 0 });
+    }, 220);
+
+    return () => window.clearTimeout(timer);
+  }, [journey.currentStage, displayedStage]);
+
+  const navigateToStage = (stage: JourneyStage) => {
+    setStageError(null);
+    setJourney((prev) => {
+      const idx = STAGE_ORDER.indexOf(stage);
+      return {
+        ...prev,
+        currentStage: stage,
+        highestStageIndex: Math.max(prev.highestStageIndex, idx),
+      };
+    });
+  };
+
+  const loadRoundOptions = async (
+    targetRound: 2 | 3,
+    nextState: PolarisJourneyState
+  ) => {
+    setLoadingStage("constellation");
+    setStageError(null);
+    try {
+      const res = await fetchNextInterests(nextState, targetRound);
+      setFallbackReasons((prev) => ({
+        ...prev,
+        [`round-${targetRound}`]: res.fallbackReason,
+      }));
+      setJourney((prev) => ({
+        ...prev,
+        constellationRound: targetRound,
+        rounds: {
+          ...prev.rounds,
+          [targetRound]: {
+            ...prev.rounds[targetRound],
+            promptLabel: res.data.promptLabel,
+            options: res.data.options,
+            selected: [],
+            source: res.source,
+          },
+        },
+      }));
+    } catch (err) {
+      setStageError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load curiosity sparks right now."
+      );
+    } finally {
+      setLoadingStage(null);
+    }
+  };
+
+  const loadIntersections = async (stateSnapshot: PolarisJourneyState) => {
+    setLoadingStage("intersection");
+    setStageError(null);
+    try {
+      const res = await fetchIntersections(stateSnapshot);
+      setFallbackReasons((prev) => ({
+        ...prev,
+        intersection: res.fallbackReason,
+      }));
+      setJourney((prev) => ({
+        ...prev,
+        intersections: res.data,
+        intersectionsSource: res.source,
+      }));
+    } catch (err) {
+      setStageError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load career intersections right now."
+      );
+    } finally {
+      setLoadingStage(null);
+    }
+  };
+
+  const loadExperience = async (
+    stateSnapshot: PolarisJourneyState,
+    type: ExperienceType,
+    topicHint?: string
+  ) => {
+    navigateToStage("experience");
+    setLoadingStage("experience");
+    setStageError(null);
+    try {
+      const res = await fetchExperienceScenario(stateSnapshot, type, topicHint);
+      setFallbackReasons((prev) => ({
+        ...prev,
+        experience: res.fallbackReason,
+      }));
+      setJourney((prev) => ({
+        ...prev,
+        currentExperience: res.data,
+        experienceSource: res.source,
+      }));
+    } catch (err) {
+      setStageError(
+        err instanceof Error
+          ? err.message
+          : "Unable to load this simulation right now."
+      );
+    } finally {
+      setLoadingStage(null);
+    }
+  };
+
+  const loadReflection = async (stateSnapshot: PolarisJourneyState) => {
+    navigateToStage("reflection");
+    setLoadingStage("reflection");
+    setStageError(null);
+    try {
+      const res = await fetchReflection(stateSnapshot);
+      setFallbackReasons((prev) => ({
+        ...prev,
+        reflection: res.fallbackReason,
+      }));
+      setJourney((prev) => ({
+        ...prev,
+        reflection: res.data,
+        reflectionSource: res.source,
+        preferredDirectionTitle:
+          prev.preferredDirectionTitle ?? res.data.directions[0]?.title,
+      }));
+    } catch (err) {
+      setStageError(
+        err instanceof Error
+          ? err.message
+          : "Unable to build your reflection right now."
+      );
+    } finally {
+      setLoadingStage(null);
+    }
+  };
+
+  const loadRoadmap = async (
+    stateSnapshot: PolarisJourneyState,
+    revisionNote?: string
+  ) => {
+    const pathwayObj = INDIAN_PATHWAYS.find(
+      (p) => p.id === stateSnapshot.selectedPathwayId
+    );
+    const pathwayName =
+      pathwayObj?.name ?? "Flexible Class 11–12 Exploration";
+    const directionTitle =
+      stateSnapshot.preferredDirectionTitle ??
+      stateSnapshot.reflection?.directions[0]?.title;
+
+    navigateToStage("trajectory");
+    setLoadingStage("trajectory");
+    setStageError(null);
+    try {
+      const res = await fetchRoadmap(
+        stateSnapshot,
+        directionTitle,
+        pathwayName,
+        revisionNote
+      );
+      setFallbackReasons((prev) => ({
+        ...prev,
+        trajectory: res.fallbackReason,
+      }));
+      setJourney((prev) => ({
+        ...prev,
+        roadmap: res.data,
+        roadmapSource: res.source,
+      }));
+    } catch (err) {
+      setStageError(
+        err instanceof Error
+          ? err.message
+          : "Unable to build your roadmap right now."
+      );
+    } finally {
+      setLoadingStage(null);
+    }
+  };
+
+  const handleStartNew = () => {
+    clearSavedJourney();
+    setSavedSnapshot(null);
+    setIsDemoMode(false);
+    setFallbackReasons({});
+    const fresh = createInitialJourneyState();
+    fresh.currentStage = "understand";
+    fresh.highestStageIndex = STAGE_ORDER.indexOf("understand");
+    setJourney(fresh);
+  };
+
+  const handleContinueSaved = () => {
+    if (!savedSnapshot) return;
+    setIsDemoMode(false);
+    setStageError(null);
+    setJourney(savedSnapshot);
+  };
+
+  const handleEnterDemo = () => {
+    setIsDemoMode(true);
+    setStageError(null);
+    setFallbackReasons({});
+    setJourney({ ...DEMO_JOURNEY_STATE });
+  };
+
+  const handleExitDemo = () => {
+    setIsDemoMode(false);
+    setStageError(null);
+    setFallbackReasons({});
+    setJourney(savedSnapshot ?? createInitialJourneyState());
+  };
+
+  const handleResetJourney = () => {
+    clearSavedJourney();
+    setSavedSnapshot(null);
+    setIsDemoMode(false);
+    setStageError(null);
+    setFallbackReasons({});
+    setJourney(createInitialJourneyState());
+  };
+
+  const handleSelectStartingState = (startingState: StartingStateId) => {
+    setJourney((prev) => ({ ...prev, startingState }));
+  };
+
+  const handleToggleInterest = (round: 1 | 2 | 3, interest: string) => {
+    setJourney((prev) => {
+      const current = prev.rounds[round];
+      const exists = current.selected.includes(interest);
+      const nextSelected = exists
+        ? current.selected.filter((item) => item !== interest)
+        : [...current.selected, interest];
+      return {
+        ...prev,
+        rounds: {
+          ...prev.rounds,
+          [round]: {
+            ...current,
+            selected: nextSelected,
+          },
+        },
+      };
+    });
+  };
+
+  const handleAddCustomInterest = (round: 1 | 2 | 3, interest: string) => {
+    setJourney((prev) => {
+      const current = prev.rounds[round];
+      const nextOptions = current.options.includes(interest)
+        ? current.options
+        : [interest, ...current.options];
+      const nextSelected = current.selected.includes(interest)
+        ? current.selected
+        : [...current.selected, interest];
+      return {
+        ...prev,
+        rounds: {
+          ...prev.rounds,
+          [round]: {
+            ...current,
+            options: nextOptions,
+            selected: nextSelected,
+          },
+        },
+      };
+    });
+  };
+
+  const handleUncertaintyAction = async (
+    round: 1 | 2 | 3,
+    action: UncertaintyAction
+  ) => {
+    const updated: PolarisJourneyState = {
+      ...journey,
+      rounds: {
+        ...journey.rounds,
+        [round]: {
+          ...journey.rounds[round],
+          uncertaintyAction: action,
+        },
+      },
+    };
+    setJourney(updated);
+
+    if (round < 3) {
+      const nextRound = (round + 1) as 2 | 3;
+      await loadRoundOptions(nextRound, updated);
+    } else {
+      navigateToStage("intersection");
+      await loadIntersections(updated);
+    }
+  };
+
+  const handleConstellationNext = async () => {
+    const r = journey.constellationRound;
+    if (r < 3) {
+      const nextRound = (r + 1) as 2 | 3;
+      if (journey.rounds[nextRound].options.length > 0 && !isDemoMode) {
+        setJourney((prev) => ({ ...prev, constellationRound: nextRound }));
+      } else if (isDemoMode) {
+        setJourney((prev) => ({ ...prev, constellationRound: nextRound }));
+      } else {
+        await loadRoundOptions(nextRound, journey);
+      }
+      return;
+    }
+
+    navigateToStage("intersection");
+    if (journey.intersections.length === 0) {
+      await loadIntersections(journey);
+    }
+  };
+
+  const handleNavigate = (stage: JourneyStage) => {
+    navigateToStage(stage);
+    if (stage === "intersection" && journey.intersections.length === 0) {
+      void loadIntersections(journey);
+    } else if (stage === "experience" && !journey.currentExperience) {
+      const firstInt = journey.intersections[0];
+      void loadExperience(
+        journey,
+        firstInt?.suggestedExperienceType ?? "design-planning",
+        firstInt?.suggestedExperienceTopic
+      );
+    } else if (stage === "reflection" && !journey.reflection) {
+      void loadReflection(journey);
+    } else if (stage === "trajectory" && !journey.roadmap) {
+      void loadRoadmap(journey);
+    }
+  };
+
+  const handleSubmitExperienceFeedback = (feedback: ExperienceFeedback) => {
+    setJourney((prev) => {
+      const filtered = prev.experiencesCompleted.filter(
+        (item) => item.experienceId !== feedback.experienceId
+      );
+      return {
+        ...prev,
+        experiencesCompleted: [...filtered, feedback],
+      };
+    });
+  };
+
+  const handleToggleRoadmapTask = (taskId: string) => {
+    setJourney((prev) => {
+      if (!prev.roadmap) return prev;
+      return {
+        ...prev,
+        roadmap: {
+          ...prev.roadmap,
+          weeklyPlan: prev.roadmap.weeklyPlan.map((task) =>
+            task.id === taskId ? { ...task, completed: !task.completed } : task
+          ),
+        },
+      };
+    });
+  };
+
+  const hasSavedProgress = Boolean(
+    savedSnapshot && savedSnapshot.highestStageIndex > 0
+  );
+
   return (
-    <main className="polaris-page">
-      <section className="polaris-card">
-        <h1 className="polaris-title">
-          Polaris — Your future. Your direction.
-        </h1>
-        <p className="polaris-subtitle">
-          AI-powered Career OS for Class 10 students in India.
-        </p>
-      </section>
-    </main>
+    <StarfieldShell
+      currentStage={displayedStage}
+      highestStageIndex={journey.highestStageIndex}
+      isDemoMode={isDemoMode}
+      animateStarfieldIntro={!hasPlayedArrivalIntro}
+      isTransitioning={isStageExiting}
+      onNavigate={handleNavigate}
+      onExitDemo={handleExitDemo}
+      onResetJourney={handleResetJourney}
+    >
+      {displayedStage === "arrival" && (
+        <StageArrival
+          hasSavedProgress={hasSavedProgress}
+          playFullIntro={!hasPlayedArrivalIntro}
+          onStartNew={handleStartNew}
+          onContinueSaved={handleContinueSaved}
+          onEnterDemo={handleEnterDemo}
+        />
+      )}
+
+      {displayedStage === "understand" && (
+        <StageUnderstand
+          startingState={journey.startingState}
+          optionalInterest={journey.optionalInterest}
+          onSelectStartingState={handleSelectStartingState}
+          onChangeOptionalInterest={(optionalInterest) =>
+            setJourney((prev) => ({ ...prev, optionalInterest }))
+          }
+          onBack={() => navigateToStage("arrival")}
+          onContinue={() => navigateToStage("constellation")}
+        />
+      )}
+
+      {displayedStage === "constellation" && (
+        <StageConstellation
+          currentRound={journey.constellationRound}
+          rounds={journey.rounds}
+          loadingRound={loadingStage === "constellation"}
+          errorMessage={stageError}
+          fallbackReason={fallbackReasons[`round-${journey.constellationRound}`]}
+          onToggleInterest={handleToggleInterest}
+          onAddCustomInterest={handleAddCustomInterest}
+          onUncertaintyAction={handleUncertaintyAction}
+          onSwitchRound={(r) =>
+            setJourney((prev) => ({ ...prev, constellationRound: r }))
+          }
+          onNextStep={handleConstellationNext}
+          onBack={() => {
+            if (journey.constellationRound > 1) {
+              setJourney((prev) => ({
+                ...prev,
+                constellationRound: (prev.constellationRound - 1) as 1 | 2,
+              }));
+            } else {
+              navigateToStage("understand");
+            }
+          }}
+          onRetryRound={() => {
+            const r = journey.constellationRound;
+            if (r === 2 || r === 3) {
+              void loadRoundOptions(r, journey);
+            }
+          }}
+        />
+      )}
+
+      {displayedStage === "intersection" && (
+        <StageIntersection
+          intersections={journey.intersections}
+          source={journey.intersectionsSource}
+          fallbackReason={fallbackReasons.intersection}
+          selectedIntersectionId={journey.selectedIntersectionId}
+          loading={loadingStage === "intersection"}
+          errorMessage={stageError}
+          onSelectIntersection={(id) =>
+            setJourney((prev) => ({ ...prev, selectedIntersectionId: id }))
+          }
+          onLaunchExperience={(item: CareerIntersection) => {
+            void loadExperience(
+              journey,
+              item.suggestedExperienceType,
+              item.suggestedExperienceTopic
+            );
+          }}
+          onRegenerate={() => void loadIntersections(journey)}
+          onBack={() => navigateToStage("constellation")}
+          onSkipToReflection={() => void loadReflection(journey)}
+        />
+      )}
+
+      {displayedStage === "experience" && (
+        <StageExperience
+          scenario={journey.currentExperience}
+          source={journey.experienceSource}
+          fallbackReason={fallbackReasons.experience}
+          loading={loadingStage === "experience"}
+          errorMessage={stageError}
+          completedCount={
+            journey.experiencesCompleted.filter((e) => e.completed).length
+          }
+          onSwitchType={(type) => {
+            const activeInt = journey.intersections.find(
+              (i) => i.id === journey.selectedIntersectionId
+            );
+            void loadExperience(
+              journey,
+              type,
+              activeInt?.suggestedExperienceTopic
+            );
+          }}
+          onSubmitFeedback={handleSubmitExperienceFeedback}
+          onBack={() => navigateToStage("intersection")}
+          onContinueToReflection={() => void loadReflection(journey)}
+        />
+      )}
+
+      {displayedStage === "reflection" && (
+        <StageReflection
+          reflection={journey.reflection}
+          source={journey.reflectionSource}
+          fallbackReason={fallbackReasons.reflection}
+          preferredDirectionTitle={journey.preferredDirectionTitle}
+          studentInterests={[
+            ...journey.rounds[1].selected,
+            ...journey.rounds[2].selected,
+            ...journey.rounds[3].selected,
+          ]}
+          optionalInterest={journey.optionalInterest}
+          exploredIntersections={journey.intersections.map((i) => i.fieldName)}
+          experiencesCompleted={journey.experiencesCompleted}
+          loading={loadingStage === "reflection"}
+          errorMessage={stageError}
+          onSelectDirection={(title) =>
+            setJourney((prev) => ({ ...prev, preferredDirectionTitle: title }))
+          }
+          onTryExperience={(type, topicHint) =>
+            void loadExperience(journey, type, topicHint)
+          }
+          onRegenerate={() => void loadReflection(journey)}
+          onBack={() => navigateToStage("experience")}
+          onContinueToPathways={() => navigateToStage("pathways")}
+        />
+      )}
+
+      {displayedStage === "pathways" && (
+        <StagePathways
+          preferredDirectionTitle={journey.preferredDirectionTitle}
+          selectedPathwayId={journey.selectedPathwayId}
+          comparedPathwayIds={journey.comparedPathwayIds}
+          onSelectPathway={(id) =>
+            setJourney((prev) => ({ ...prev, selectedPathwayId: id }))
+          }
+          onChangeCompared={(comparedPathwayIds) =>
+            setJourney((prev) => ({ ...prev, comparedPathwayIds }))
+          }
+          onBack={() => navigateToStage("reflection")}
+          onBuildRoadmap={() => void loadRoadmap(journey)}
+        />
+      )}
+
+      {displayedStage === "trajectory" && (
+        <StageTrajectory
+          roadmap={journey.roadmap}
+          source={journey.roadmapSource}
+          fallbackReason={fallbackReasons.trajectory}
+          loading={loadingStage === "trajectory"}
+          errorMessage={stageError}
+          onToggleTask={handleToggleRoadmapTask}
+          onReviseRoadmap={(note) => void loadRoadmap(journey, note)}
+          onBack={() => navigateToStage("pathways")}
+        />
+      )}
+    </StarfieldShell>
   );
 }
 

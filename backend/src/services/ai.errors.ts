@@ -80,15 +80,35 @@ export function normalizeAIError(
     if (error.status === 401 || error.status === 403) {
       return new AIServiceError(
         "UPSTREAM_ERROR",
-        "AI provider authentication failed. Verify server configuration.",
+        "AI provider authentication failed. Check GEMINI_API_KEY in Settings > Secrets.",
         502,
         false
       );
     }
     if (error.status === 400) {
+      const msg = error.message || "";
+      if (
+        msg.includes("API_KEY_INVALID") ||
+        msg.toLowerCase().includes("api key not valid")
+      ) {
+        return new AIServiceError(
+          "MISSING_API_KEY",
+          "GEMINI_API_KEY is invalid. Check your API key in Settings > Secrets.",
+          503,
+          false
+        );
+      }
       return new AIServiceError(
         "INVALID_INPUT",
         "AI request was rejected due to invalid prompt or schema configuration.",
+        400,
+        false
+      );
+    }
+    if (error.status === 404) {
+      return new AIServiceError(
+        "INVALID_INPUT",
+        "Configured Gemini model was not found or is unsupported.",
         400,
         false
       );
