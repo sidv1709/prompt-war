@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { AISource, CareerRoadmap } from "../types/polaris";
+import { CelestialLoader, PolarisStarMark } from "./CelestialIcons";
 import { SourceNotice } from "./SourceNotice";
 
 interface StageTrajectoryProps {
@@ -108,25 +109,7 @@ export function StageTrajectory({
       )}
 
       {loading || !roadmap ? (
-        <div className="exp-loader-open stagger-3" aria-live="polite">
-          <div className="celestial-loader" aria-hidden="true">
-            <span className="celestial-loader-ring-outer" />
-            <span className="celestial-loader-ring" />
-            <svg
-              className="celestial-loader-star"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-            >
-              <path
-                d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
-                fill="#BCA4F5"
-              />
-            </svg>
-          </div>
-          <span>Charting your celestial trajectory...</span>
-        </div>
+        <CelestialLoader label="Charting your celestial trajectory..." />
       ) : (
         <>
           {roadmap.changeSummary && (
@@ -417,12 +400,7 @@ export function StageTrajectory({
           <div className="traj-finale stagger-4">
             <div className="traj-finale-star" aria-hidden="true">
               <span className="traj-finale-halo" />
-              <svg width="30" height="30" viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
-                  fill="#F5F3FA"
-                />
-              </svg>
+              <PolarisStarMark size={30} fill="#F5F3FA" />
             </div>
             <p className="eyebrow" style={{ marginBottom: "0.35rem" }}>
               Possible Horizon

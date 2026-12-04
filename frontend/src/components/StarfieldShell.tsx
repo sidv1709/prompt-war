@@ -1,11 +1,13 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { memo, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { STAGE_ORDER } from "../services/storage";
 import type { JourneyStage } from "../types/polaris";
+import { PolarisStarMark } from "./CelestialIcons";
 
 export type NavStageFlags = Partial<Record<JourneyStage, boolean>>;
 
 interface StarfieldShellProps {
   currentStage: JourneyStage;
+  sidebarUnlocked: boolean;
   unlockedStages: NavStageFlags;
   completedStages: NavStageFlags;
   staleStages: NavStageFlags;
@@ -44,6 +46,42 @@ const STARS = Array.from({ length: 54 }, (_, idx) => {
   const duration = 5 + (idx % 6);
   const delay = (idx % 7) * 0.55;
   return { id: idx, left, top, layer, size, duration, delay };
+});
+
+const StarfieldBackdrop = memo(function StarfieldBackdrop({
+  animateIntro,
+}: {
+  animateIntro: boolean;
+}) {
+  return (
+    <>
+      <div
+        className={`polaris-ambient${animateIntro ? " is-intro-fade" : ""}`}
+        aria-hidden="true"
+      />
+      <div
+        className={`polaris-starfield${animateIntro ? " is-intro-fade" : ""}`}
+        aria-hidden="true"
+      >
+        {STARS.map((star) => (
+          <span
+            key={star.id}
+            className={`polaris-star ${star.layer}`}
+            style={
+              {
+                left: `${star.left}%`,
+                top: `${star.top}%`,
+                width: `${star.size}px`,
+                height: `${star.size}px`,
+                "--twinkle-duration": `${star.duration}s`,
+                "--twinkle-delay": `${star.delay}s`,
+              } as CSSProperties
+            }
+          />
+        ))}
+      </div>
+    </>
+  );
 });
 
 function renderStageIcon(stage: JourneyStage) {
@@ -127,8 +165,9 @@ function renderStageIcon(stage: JourneyStage) {
   }
 }
 
-export function StarfieldShell({
+export const StarfieldShell = memo(function StarfieldShell({
   currentStage,
+  sidebarUnlocked,
   unlockedStages,
   completedStages,
   staleStages,
@@ -148,12 +187,13 @@ export function StarfieldShell({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const isArrival = currentStage === "arrival";
+  const showSidebar = !isArrival && sidebarUnlocked;
   const isWideSky =
     currentStage === "constellation" || currentStage === "intersection";
 
   useEffect(() => {
     setMobileMenuOpen(false);
-  }, [currentStage]);
+  }, [currentStage, sidebarUnlocked]);
 
   useEffect(() => {
     if (!confirmResetOpen && !mobileMenuOpen) return;
@@ -174,35 +214,84 @@ export function StarfieldShell({
 
   return (
     <div
-      className={`polaris-shell${!isArrival ? " has-sidebar" : ""}${!isArrival && sidebarCollapsed ? " has-sidebar-collapsed" : ""}`}
+      className={`polaris-shell${showSidebar ? " has-sidebar" : ""}${showSidebar && sidebarCollapsed ? " has-sidebar-collapsed" : ""}`}
     >
-      <div
-        className={`polaris-ambient${animateStarfieldIntro ? " is-intro-fade" : ""}`}
-        aria-hidden="true"
-      />
-      <div
-        className={`polaris-starfield${animateStarfieldIntro ? " is-intro-fade" : ""}`}
-        aria-hidden="true"
-      >
-        {STARS.map((star) => (
-          <span
-            key={star.id}
-            className={`polaris-star ${star.layer}`}
-            style={
-              {
-                left: `${star.left}%`,
-                top: `${star.top}%`,
-                width: `${star.size}px`,
-                height: `${star.size}px`,
-                "--twinkle-duration": `${star.duration}s`,
-                "--twinkle-delay": `${star.delay}s`,
-              } as React.CSSProperties
-            }
-          />
-        ))}
-      </div>
+      <StarfieldBackdrop animateIntro={animateStarfieldIntro} />
 
-      {!isArrival && (
+      {!isArrival && !sidebarUnlocked && (
+        <header className="journey-nav">
+          <div className="journey-nav-inner">
+            <button
+              type="button"
+              className="nav-brand"
+              onClick={() => handleStageSelect("arrival")}
+              title="Return to Arrival"
+            >
+              <PolarisStarMark size={18} />
+              <span className="nav-brand-text">Polaris</span>
+            </button>
+
+            <nav className="journey-track" aria-label="Exploration journey">
+              {JOURNEY_STAGES.map((stage, i) => {
+                const unlocked = Boolean(unlockedStages[stage]);
+                const isActive = stage === currentStage;
+                const isCompleted = Boolean(completedStages[stage]);
+
+                return (
+                  <div key={stage} className="journey-node-group">
+                    {i > 0 && (
+                      <span
+                        aria-hidden="true"
+                        className={`journey-connector${unlocked ? " is-lit" : ""}`}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      disabled={!unlocked}
+                      title={
+                        unlocked
+                          ? STAGE_LABELS[stage]
+                          : `${STAGE_LABELS[stage]} (upcoming)`
+                      }
+                      aria-label={STAGE_LABELS[stage]}
+                      aria-current={isActive ? "step" : undefined}
+                      className={`journey-node-btn${isActive ? " is-active" : ""}${isCompleted ? " is-completed" : ""}`}
+                      onClick={() => handleStageSelect(stage)}
+                    >
+                      <span className="journey-pip" aria-hidden="true" />
+                      <span className="journey-node-label">
+                        {STAGE_LABELS[stage]}
+                      </span>
+                    </button>
+                  </div>
+                );
+              })}
+            </nav>
+
+            <div className="nav-actions">
+              {isDemoMode ? (
+                <button
+                  type="button"
+                  className="nav-quiet-btn"
+                  onClick={onExitDemo}
+                >
+                  Exit Sample
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="nav-quiet-btn"
+                  onClick={() => setConfirmResetOpen(true)}
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+          </div>
+        </header>
+      )}
+
+      {showSidebar && (
         <>
           {/* Compact mobile top trigger bar */}
           <header className="mobile-nav-bar">
@@ -212,12 +301,7 @@ export function StarfieldShell({
               onClick={() => handleStageSelect("arrival")}
               title="Return to Arrival"
             >
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <path
-                  d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
-                  fill="#BCA4F5"
-                />
-              </svg>
+              <PolarisStarMark size={17} />
               <span className="nav-brand-text">Polaris</span>
             </button>
 
@@ -264,12 +348,7 @@ export function StarfieldShell({
                 onClick={() => handleStageSelect("arrival")}
                 title="Return to Arrival"
               >
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                  <path
-                    d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
-                    fill="#BCA4F5"
-                  />
-                </svg>
+                <PolarisStarMark size={18} />
                 <span className="nav-brand-text sidebar-hide-collapsed">
                   Polaris
                 </span>
@@ -563,4 +642,4 @@ export function StarfieldShell({
       )}
     </div>
   );
-}
+});

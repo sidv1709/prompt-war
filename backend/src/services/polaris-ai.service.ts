@@ -1,4 +1,4 @@
-import { SchemaType, aiService, isAIServiceError } from "./index";
+import { SchemaType, aiService, isAIServiceError, type GeminiAIService } from "./index";
 import {
   assertEnum,
   assertNonEmptyString,
@@ -13,14 +13,15 @@ import {
   getFallbackReflection,
   getFallbackRoadmap,
 } from "./polaris.fallbacks";
-import type {
-  AIResponseEnvelope,
-  CareerIntersection,
-  CareerRoadmap,
-  ExperienceScenario,
-  ExperienceType,
-  ReflectionPayload,
-  StudentContextPayload,
+import {
+  EXPERIENCE_TYPES,
+  type AIResponseEnvelope,
+  type CareerIntersection,
+  type CareerRoadmap,
+  type ExperienceScenario,
+  type ExperienceType,
+  type ReflectionPayload,
+  type StudentContextPayload,
 } from "../types/polaris.types";
 
 const BASE_SYSTEM_INSTRUCTION = [
@@ -68,21 +69,17 @@ function fallbackReasonOf(err: unknown): string {
   return "You're exploring curated suggestions right now. Live AI personalization is temporarily unavailable.";
 }
 
-const EXPERIENCE_TYPES = [
-  "design-planning",
-  "logic-puzzle",
-  "resource-allocation",
-  "pattern-interpretation",
-  "human-decision",
-] as const;
-
 export class PolarisAIService {
+  constructor(
+    private readonly ai: Pick<GeminiAIService, "generateStructuredJson"> = aiService
+  ) {}
+
   async generateNextInterests(
     ctx: StudentContextPayload
   ): Promise<AIResponseEnvelope<{ promptLabel: string; options: string[] }>> {
     const round = ctx.roundNumber === 3 ? 3 : 2;
     try {
-      const result = await aiService.generateStructuredJson({
+      const result = await this.ai.generateStructuredJson({
         systemInstruction: BASE_SYSTEM_INSTRUCTION,
         maxOutputTokens: 500,
         prompt: [
@@ -129,7 +126,7 @@ export class PolarisAIService {
     ctx: StudentContextPayload
   ): Promise<AIResponseEnvelope<CareerIntersection[]>> {
     try {
-      const result = await aiService.generateStructuredJson({
+      const result = await this.ai.generateStructuredJson({
         systemInstruction: BASE_SYSTEM_INSTRUCTION,
         maxOutputTokens: 1100,
         prompt: [

@@ -83,6 +83,7 @@ select {
   inset: 0;
   pointer-events: none;
   z-index: 0;
+  contain: layout style;
   background:
     radial-gradient(ellipse 65% 45% at 50% -8%, rgba(188, 164, 245, 0.08), transparent 72%),
     radial-gradient(ellipse 45% 38% at 85% 92%, rgba(162, 191, 232, 0.05), transparent 70%);
@@ -98,6 +99,7 @@ select {
   pointer-events: none;
   z-index: 0;
   overflow: hidden;
+  contain: layout style;
 }
 
 .polaris-starfield.is-intro-fade {
@@ -108,6 +110,7 @@ select {
   position: absolute;
   border-radius: 50%;
   background: var(--text-primary);
+  will-change: opacity, transform;
   animation: twinkle var(--twinkle-duration, 6s) ease-in-out infinite;
   animation-delay: var(--twinkle-delay, 0s);
 }
@@ -420,11 +423,13 @@ select {
   .pathway-star-node,
   .exp-consequence-reveal,
   .exp-outcome-reveal,
-  .polaris-sidebar,
   .traj-finale-star {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
+  }
+  .polaris-sidebar {
+    animation: none !important;
   }
   .constellation-node-wrap,
   .intersection-star-wrap,
@@ -449,10 +454,157 @@ select {
   }
 }
 
-/* Persistent Cosmic Left Sidebar & Shell Offset */
+@keyframes sidebarSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Minimal Top Journey Header (Pre-Trajectory Full-Screen Mode) */
+.journey-nav {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  backdrop-filter: blur(16px);
+  background: rgba(3, 3, 5, 0.82);
+  border-bottom: 1px solid rgba(188, 164, 245, 0.1);
+  animation: introFadeIn 0.28s ease both;
+}
+
+.journey-nav-inner {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0.78rem 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+}
+
+.journey-track {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.journey-node-group {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.journey-connector {
+  position: relative;
+  width: 20px;
+  height: 1px;
+  background: rgba(188, 164, 245, 0.16);
+  overflow: hidden;
+}
+
+.journey-connector::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(188, 164, 245, 0.62);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.42s var(--ease-cinematic);
+}
+
+.journey-connector.is-lit::after {
+  transform: scaleX(1);
+}
+
+.journey-node-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: transparent;
+  border: 1px solid transparent;
+  padding: 0.32rem 0.55rem;
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+  font-size: 0.78rem;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.26s ease, border-color 0.26s ease,
+    background-color 0.28s ease, transform 0.18s var(--ease-settle);
+}
+
+.journey-node-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: rgba(188, 164, 245, 0.24);
+  transform: translateY(-1px);
+}
+
+.journey-node-btn:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.journey-node-btn.is-active {
+  color: var(--text-primary);
+  background: rgba(188, 164, 245, 0.12);
+  border-color: rgba(188, 164, 245, 0.36);
+}
+
+.journey-node-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.journey-pip {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(165, 162, 178, 0.55);
+  background: transparent;
+  flex-shrink: 0;
+  transform: scale(0.9);
+  transition: transform 0.34s var(--ease-cinematic),
+    background-color 0.28s ease, border-color 0.28s ease,
+    box-shadow 0.34s ease;
+}
+
+.journey-node-btn.is-completed .journey-pip {
+  background: var(--accent-secondary);
+  border-color: var(--accent-secondary);
+  transform: scale(0.95);
+}
+
+.journey-node-btn.is-active .journey-pip {
+  transform: scale(1.22);
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 10px rgba(188, 164, 245, 0.7);
+}
+
+.journey-node-label {
+  display: none;
+}
+
+.journey-node-btn.is-active .journey-node-label {
+  display: inline;
+  font-weight: 500;
+  animation: introFadeIn 0.28s ease both;
+}
+
+.nav-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-shrink: 0;
+}
+
+/* Persistent Cosmic Left Sidebar & Shell Offset (Post-Trajectory Unlock) */
 .polaris-shell.has-sidebar {
   padding-left: 226px;
-  transition: padding-left 0.28s var(--ease-cinematic);
+  transition: padding-left 0.36s var(--ease-cinematic);
 }
 
 .polaris-shell.has-sidebar.has-sidebar-collapsed {
@@ -482,7 +634,7 @@ select {
   backdrop-filter: blur(18px);
   border-right: 1px solid rgba(188, 164, 245, 0.11);
   transition: width 0.28s var(--ease-cinematic), transform 0.28s var(--ease-cinematic);
-  animation: introFadeIn 0.3s ease both;
+  animation: sidebarSlideIn 0.42s var(--ease-cinematic) both;
 }
 
 .polaris-sidebar.is-collapsed {
@@ -1162,9 +1314,9 @@ select {
   position: absolute;
   z-index: 2;
   transform: translate(-50%, -50%);
+  will-change: transform;
   animation: floatGentle var(--float-duration, 8s) ease-in-out infinite;
   animation-delay: var(--float-delay, 0s);
-  transition: left 0.36s var(--ease-cinematic), top 0.36s var(--ease-cinematic);
 }
 
 .constellation-node-wrap.is-selected {
@@ -1428,6 +1580,7 @@ select {
   inset: 0;
   border-radius: 50%;
   border: 1px dashed rgba(162, 191, 232, 0.35);
+  will-change: transform;
   animation: spinSlow 14s linear infinite;
 }
 
@@ -1437,10 +1590,12 @@ select {
   border-radius: 50%;
   border: 1px solid rgba(188, 164, 245, 0.42);
   border-top-color: rgba(245, 243, 250, 0.85);
+  will-change: transform;
   animation: spinSlow 2.6s linear infinite;
 }
 
 .celestial-loader-star {
+  will-change: transform, opacity;
   animation: celestialPulseRing 2.2s ease-in-out infinite;
 }
 
@@ -1515,10 +1670,10 @@ select {
   position: absolute;
   z-index: 3;
   transform: translate(-50%, -50%);
+  will-change: transform;
   animation: floatGentle var(--float-duration, 7.5s) ease-in-out infinite;
   animation-delay: var(--float-delay, 0s);
-  transition: left 0.36s var(--ease-cinematic), top 0.36s var(--ease-cinematic),
-    opacity 0.32s ease;
+  transition: opacity 0.32s ease;
 }
 
 .intersection-star-wrap.is-dimmed {
@@ -1623,10 +1778,10 @@ select {
   position: absolute;
   z-index: 6;
   transform: translate(-50%, -50%);
+  will-change: transform;
   animation: floatGentle var(--float-duration, 9s) ease-in-out infinite;
   animation-delay: var(--float-delay, 0s);
-  transition: left 0.36s var(--ease-cinematic), top 0.36s var(--ease-cinematic),
-    opacity 0.32s ease;
+  transition: opacity 0.32s ease;
 }
 
 .intersection-career-wrap.is-dimmed {
@@ -1950,87 +2105,6 @@ select {
 }
 
 /* Simulators */
-.option-tile {
-  width: 100%;
-  text-align: left;
-  padding: 0.9rem 1.05rem;
-  border-radius: var(--radius-md);
-  border: 1px solid rgba(188, 164, 245, 0.16);
-  background: rgba(8, 8, 13, 0.82);
-  font-size: 0.92rem;
-  cursor: pointer;
-  transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
-}
-
-.option-tile:hover:not(:disabled) {
-  border-color: var(--border-strong);
-  transform: translateY(-1px);
-}
-
-.option-tile:active:not(:disabled) {
-  transform: translateY(0) scale(0.988);
-}
-
-.option-tile.is-selected {
-  border-color: var(--accent-primary);
-  background: rgba(188, 164, 245, 0.13);
-  box-shadow: 0 0 22px rgba(188, 164, 245, 0.15);
-}
-
-.option-tile:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.blueprint-slots {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-  gap: 0.65rem;
-  margin-bottom: 1.15rem;
-}
-
-.blueprint-slot {
-  min-height: 62px;
-  padding: 0.65rem 0.75rem;
-  border-radius: var(--radius-sm);
-  border: 1px dashed rgba(188, 164, 245, 0.24);
-  background: rgba(3, 3, 5, 0.55);
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  font-size: 0.82rem;
-  color: var(--text-secondary);
-  transition: border-color 0.24s ease, background-color 0.24s ease,
-    transform 0.24s var(--ease-settle), color 0.22s ease;
-}
-
-.blueprint-slot.is-filled {
-  border-style: solid;
-  border-color: var(--accent-primary);
-  background: rgba(188, 164, 245, 0.1);
-  color: var(--text-primary);
-  animation: confirmPop 0.28s var(--ease-settle) both;
-}
-
-.budget-meter {
-  height: 8px;
-  width: 100%;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-
-.budget-meter-fill {
-  height: 100%;
-  border-radius: var(--radius-pill);
-  background: linear-gradient(90deg, var(--accent-primary), var(--accent-secondary));
-  transition: width 0.2s ease;
-}
-
-.budget-meter-fill.is-over {
-  background: linear-gradient(90deg, #e88ca5, #f0b88a);
-}
-
 .stacked-allocation {
   display: flex;
   height: 12px;
@@ -2038,21 +2112,6 @@ select {
   overflow: hidden;
   background: rgba(255, 255, 255, 0.06);
   margin-top: 0.65rem;
-}
-
-.stacked-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.65rem 1.1rem;
-  margin-top: 0.65rem;
-  font-size: 0.8rem;
-  color: var(--text-secondary);
-}
-
-.stacked-legend-item {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
 }
 
 .stacked-swatch {
@@ -2066,41 +2125,6 @@ select {
   width: 100%;
   accent-color: var(--accent-primary);
   cursor: pointer;
-}
-
-.pipeline-flow {
-  display: grid;
-  gap: 0;
-}
-
-.pipeline-connector {
-  display: flex;
-  align-items: center;
-  padding-left: 1.55rem;
-  height: 20px;
-}
-
-.pipeline-connector-line {
-  width: 1px;
-  height: 100%;
-  background: linear-gradient(to bottom, rgba(188, 164, 245, 0.5), rgba(162, 191, 232, 0.25));
-}
-
-.sequence-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.9rem 1.1rem;
-  border-radius: var(--radius-md);
-  border: 1px solid rgba(188, 164, 245, 0.16);
-  background: rgba(8, 8, 13, 0.82);
-  transition: border-color 0.2s ease, background 0.2s ease;
-}
-
-.sequence-row.is-aligned {
-  border-color: rgba(162, 191, 232, 0.45);
-  background: rgba(162, 191, 232, 0.07);
 }
 
 .personal-constellation-frame {
@@ -3390,15 +3414,6 @@ select {
   color: var(--text-secondary);
 }
 
-.spinner {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  border: 2px solid rgba(188, 164, 245, 0.18);
-  border-top-color: var(--accent-primary);
-  animation: spinSlow 0.9s linear infinite;
-}
-
 .clean-list {
   margin: 0.4rem 0 0;
   padding-left: 1.15rem;
@@ -3529,6 +3544,19 @@ select {
     border-top: 1px solid rgba(188, 164, 245, 0.12);
     padding-left: 0;
     padding-top: 1.5rem;
+  }
+  .journey-nav-inner {
+    padding: 0.65rem 1rem;
+    gap: 0.75rem;
+  }
+  .journey-connector {
+    width: 10px;
+  }
+  .journey-node-btn {
+    padding: 0.28rem 0.35rem;
+  }
+  .journey-node-btn.is-active .journey-node-label {
+    display: none;
   }
   .stage-container,
   .stage-container.is-constellation {

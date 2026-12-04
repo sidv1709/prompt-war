@@ -1,34 +1,18 @@
 import type { NextFunction, Request, Response } from "express";
 import { assertNoPii, isAIServiceError } from "../services";
-import type {
-  ExperienceType,
-  StartingStateId,
-  StudentContextPayload,
-  UncertaintyAction,
+import {
+  EXPERIENCE_TYPES as EXPERIENCE_TYPE_LIST,
+  STARTING_STATE_IDS,
+  UNCERTAINTY_ACTIONS as UNCERTAINTY_ACTION_LIST,
+  type ExperienceType,
+  type StartingStateId,
+  type StudentContextPayload,
+  type UncertaintyAction,
 } from "../types/polaris.types";
 
-const STARTING_STATES = new Set<StartingStateId>([
-  "no-idea",
-  "curious-many",
-  "unsure-idea",
-  "pushed-direction",
-  "not-explored",
-]);
-
-const UNCERTAINTY_ACTIONS = new Set<UncertaintyAction>([
-  "not-sure",
-  "nothing-interests",
-  "surprise-me",
-  "explore-different",
-]);
-
-const EXPERIENCE_TYPES = new Set<ExperienceType>([
-  "design-planning",
-  "logic-puzzle",
-  "resource-allocation",
-  "pattern-interpretation",
-  "human-decision",
-]);
+const STARTING_STATES = new Set<StartingStateId>(STARTING_STATE_IDS);
+const UNCERTAINTY_ACTIONS = new Set<UncertaintyAction>(UNCERTAINTY_ACTION_LIST);
+const EXPERIENCE_TYPES = new Set<ExperienceType>(EXPERIENCE_TYPE_LIST);
 
 function sanitizeStringArray(input: unknown, maxItems: number, maxLen = 80): string[] {
   if (!Array.isArray(input)) {

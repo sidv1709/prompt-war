@@ -62,6 +62,7 @@ export function createInitialJourneyState(): PolarisJourneyState {
     intersections: [],
     experiencesCompleted: [],
     comparedPathwayIds: ["science-pcm", "humanities"],
+    sidebarUnlocked: false,
     stale: {},
     updatedAt: new Date().toISOString(),
   };
@@ -105,6 +106,7 @@ export function loadSavedJourney(): PolarisJourneyState | null {
         parsed.comparedPathwayIds.length === 2
           ? [parsed.comparedPathwayIds[0], parsed.comparedPathwayIds[1]]
           : base.comparedPathwayIds,
+      sidebarUnlocked: Boolean(parsed.sidebarUnlocked ?? parsed.roadmap),
       stale: parsed.stale && typeof parsed.stale === "object" ? parsed.stale : {},
     };
   } catch {
@@ -112,19 +114,28 @@ export function loadSavedJourney(): PolarisJourneyState | null {
   }
 }
 
+let lastSavedBody = "";
+
 export function saveJourney(state: PolarisJourneyState): void {
   try {
+    const { updatedAt: _ignored, ...comparable } = state;
+    const comparableJson = JSON.stringify(comparable);
+    if (comparableJson === lastSavedBody) {
+      return;
+    }
     const payload: PolarisJourneyState = {
       ...state,
       updatedAt: new Date().toISOString(),
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    lastSavedBody = comparableJson;
   } catch {
     // Gracefully ignore storage quota / privacy mode errors
   }
 }
 
 export function clearSavedJourney(): void {
+  lastSavedBody = "";
   try {
     window.localStorage.removeItem(STORAGE_KEY);
   } catch {

@@ -1,9 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useMemo, useState } from "react";
+import { useSkyInteractions } from "../hooks/useSkyInteractions";
 import type { AISource, CareerIntersection } from "../types/polaris";
 import {
   condenseCareerLabel,
   condenseInterestLabel,
 } from "../utils/interestLabels";
+import { CelestialLoader, PolarisStarMark } from "./CelestialIcons";
 import { SourceNotice } from "./SourceNotice";
 
 interface StageIntersectionProps {
@@ -332,7 +334,7 @@ function computeCelestialNetwork(
   return { careers, interests, links };
 }
 
-export function StageIntersection({
+export const StageIntersection = memo(function StageIntersection({
   intersections,
   source,
   fallbackReason,
@@ -345,105 +347,23 @@ export function StageIntersection({
   onBack,
   onSkipToReflection,
 }: StageIntersectionProps) {
-  const skyRef = useRef<HTMLDivElement | null>(null);
   const tooltipBaseId = useId();
-  const [skySize, setSkySize] = useState({ width: 1120, height: 550 });
+  const {
+    skyRef,
+    skySize,
+    setHoveredId: setHoveredNodeId,
+    setFocusedId: setFocusedNodeId,
+    tappedId: tappedNodeId,
+    activeTooltipId,
+    isKeyboardNavRef,
+    lastPointerTypeRef,
+    dismissTooltips,
+    showTempTapTooltip,
+  } = useSkyInteractions({
+    initialSize: { width: 1120, height: 550 },
+    insideSelector: ".intersection-career-btn, .intersection-interest-btn",
+  });
   const [expandedDetail, setExpandedDetail] = useState(false);
-
-  // Hover / keyboard focus / temporary mobile tooltip state
-  const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
-  const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
-  const [tappedNodeId, setTappedNodeId] = useState<string | null>(null);
-  const isKeyboardNavRef = useRef(false);
-  const lastPointerTypeRef = useRef("mouse");
-  const tapTimerRef = useRef<number | null>(null);
-
-  const clearTapTimer = () => {
-    if (tapTimerRef.current !== null) {
-      window.clearTimeout(tapTimerRef.current);
-      tapTimerRef.current = null;
-    }
-  };
-
-  const dismissTooltips = () => {
-    clearTapTimer();
-    setHoveredNodeId(null);
-    setFocusedNodeId(null);
-    setTappedNodeId(null);
-  };
-
-  const showTempTapTooltip = (id: string) => {
-    clearTapTimer();
-    setTappedNodeId(id);
-    tapTimerRef.current = window.setTimeout(() => {
-      setTappedNodeId((prev) => (prev === id ? null : prev));
-      tapTimerRef.current = null;
-    }, 2800);
-  };
-
-  useEffect(() => {
-    const el = skyRef.current;
-    if (!el) return;
-    const updateSize = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 100 && rect.height > 100) {
-        setSkySize({
-          width: Math.round(rect.width),
-          height: Math.round(rect.height),
-        });
-      }
-    };
-    updateSize();
-    if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver(updateSize);
-      observer.observe(el);
-      return () => observer.disconnect();
-    }
-    window.addEventListener("resize", updateSize);
-    return () => window.removeEventListener("resize", updateSize);
-  }, []);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.key === "Tab" ||
-        e.key === "ArrowUp" ||
-        e.key === "ArrowDown" ||
-        e.key === "ArrowLeft" ||
-        e.key === "ArrowRight"
-      ) {
-        isKeyboardNavRef.current = true;
-      }
-      if (e.key === "Escape") {
-        dismissTooltips();
-      }
-    };
-    const onPointerDown = () => {
-      isKeyboardNavRef.current = false;
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("pointerdown", onPointerDown, true);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      clearTapTimer();
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!hoveredNodeId && !focusedNodeId && !tappedNodeId) return;
-    const onOutsidePointer = (e: PointerEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        !target ||
-        !target.closest(".intersection-career-btn, .intersection-interest-btn")
-      ) {
-        dismissTooltips();
-      }
-    };
-    window.addEventListener("pointerdown", onOutsidePointer, true);
-    return () => window.removeEventListener("pointerdown", onOutsidePointer, true);
-  }, [hoveredNodeId, focusedNodeId, tappedNodeId]);
 
   const activeIntersection = useMemo(() => {
     if (intersections.length === 0) return undefined;
@@ -483,7 +403,6 @@ export function StageIntersection({
     [activeIntersection]
   );
 
-  const activeTooltipId = hoveredNodeId ?? focusedNodeId ?? tappedNodeId;
   const networkKey = useMemo(
     () => intersections.map((i) => i.id).join("|"),
     [intersections]
@@ -535,25 +454,11 @@ export function StageIntersection({
         }
       >
         {loading ? (
-          <div className="celestial-loader-overlay" aria-live="polite">
-            <div className="celestial-loader" aria-hidden="true">
-              <span className="celestial-loader-ring-outer" />
-              <span className="celestial-loader-ring" />
-              <svg
-                className="celestial-loader-star"
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-              >
-                <path
-                  d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
-                  fill="#BCA4F5"
-                />
-              </svg>
-            </div>
-            <span>Aligning your sparks to reveal career worlds...</span>
-          </div>
+          <CelestialLoader
+            label="Aligning your sparks to reveal career worlds..."
+            starSize={22}
+            className="celestial-loader-overlay"
+          />
         ) : intersections.length > 0 ? (
           <>
             <svg
@@ -818,17 +723,7 @@ export function StageIntersection({
                         <span className="intersection-career-ring-outer" />
                         <span className="intersection-career-ring" />
                         <span className="intersection-career-core">
-                          <svg
-                            width="20"
-                            height="20"
-                            viewBox="0 0 24 24"
-                            fill="none"
-                          >
-                            <path
-                              d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
-                              fill="currentColor"
-                            />
-                          </svg>
+                          <PolarisStarMark size={20} fill="currentColor" />
                         </span>
                       </span>
                       <span className="intersection-career-label">
@@ -999,4 +894,4 @@ export function StageIntersection({
       </div>
     </section>
   );
-}
+});

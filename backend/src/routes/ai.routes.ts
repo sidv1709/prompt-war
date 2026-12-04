@@ -2,21 +2,16 @@ import { Router, type Request, type Response } from "express";
 import { createRateLimiter } from "../middleware/rateLimit";
 import { validateAIRequest } from "../middleware/validateStudentContext";
 import { aiService, polarisAIService } from "../services";
-import type {
-  ExperienceType,
-  StudentContextPayload,
+import {
+  EXPERIENCE_TYPES,
+  type ExperienceType,
+  type StudentContextPayload,
 } from "../types/polaris.types";
 
 const aiRouter = Router();
 const aiRateLimiter = createRateLimiter(45, 60_000);
 
-const VALID_EXPERIENCE_TYPES = new Set<ExperienceType>([
-  "design-planning",
-  "logic-puzzle",
-  "resource-allocation",
-  "pattern-interpretation",
-  "human-decision",
-]);
+const VALID_EXPERIENCE_TYPES = new Set<ExperienceType>(EXPERIENCE_TYPES);
 
 aiRouter.get("/status", (_req: Request, res: Response) => {
   res.status(200).json(aiService.getConfigSummary());

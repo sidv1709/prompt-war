@@ -1,6 +1,8 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useSkyInteractions } from "../hooks/useSkyInteractions";
 import type { DiscoveryRound, UncertaintyAction } from "../types/polaris";
 import { condenseInterestLabel } from "../utils/interestLabels";
+import { CelestialLoader } from "./CelestialIcons";
 import { SourceNotice } from "./SourceNotice";
 
 interface StageConstellationProps {
@@ -49,7 +51,7 @@ function prefersReducedMotion(): boolean {
   );
 }
 
-function computeConstellationLayout(
+export function computeConstellationLayout(
   options: string[],
   width: number,
   height: number
@@ -138,7 +140,7 @@ function computeConstellationLayout(
   return nodes;
 }
 
-export function StageConstellation({
+export const StageConstellation = memo(function StageConstellation({
   currentRound,
   rounds,
   loadingRound,
@@ -152,9 +154,23 @@ export function StageConstellation({
   onBack,
   onRetryRound,
 }: StageConstellationProps) {
-  const skyRef = useRef<HTMLDivElement | null>(null);
   const tooltipBaseId = useId();
-  const [skySize, setSkySize] = useState({ width: 1120, height: 540 });
+  const {
+    skyRef,
+    skySize,
+    setHoveredId: setHoveredOption,
+    setFocusedId: setFocusedOption,
+    tappedId: inspectedOption,
+    activeTooltipId: activeTooltipOption,
+    isKeyboardNavRef,
+    lastPointerTypeRef,
+    dismissTooltips: dismissAllTooltips,
+    showTempTapTooltip: showTemporaryTapTooltip,
+  } = useSkyInteractions({
+    initialSize: { width: 1120, height: 540 },
+    insideSelector: ".constellation-node, .constellation-info-trigger",
+  });
+
   const [customDraft, setCustomDraft] = useState("");
   const [sparkPoint, setSparkPoint] = useState<{
     x: number;
@@ -168,106 +184,6 @@ export function StageConstellation({
   const [showCelestialLoader, setShowCelestialLoader] = useState(loadingRound);
   const [revealGen, setRevealGen] = useState(0);
   const dissolveStartedAtRef = useRef<number>(0);
-
-  // Non-overlapping single-tooltip state
-  const [hoveredOption, setHoveredOption] = useState<string | null>(null);
-  const [focusedOption, setFocusedOption] = useState<string | null>(null);
-  const [inspectedOption, setInspectedOption] = useState<string | null>(null);
-  const lastPointerTypeRef = useRef<string>("mouse");
-  const isKeyboardNavRef = useRef<boolean>(false);
-  const touchTooltipTimerRef = useRef<number | null>(null);
-
-  const clearTouchTimer = () => {
-    if (touchTooltipTimerRef.current !== null) {
-      window.clearTimeout(touchTooltipTimerRef.current);
-      touchTooltipTimerRef.current = null;
-    }
-  };
-
-  const dismissAllTooltips = () => {
-    clearTouchTimer();
-    setHoveredOption(null);
-    setFocusedOption(null);
-    setInspectedOption(null);
-  };
-
-  const showTemporaryTapTooltip = (option: string) => {
-    clearTouchTimer();
-    setInspectedOption(option);
-    touchTooltipTimerRef.current = window.setTimeout(() => {
-      setInspectedOption((prev) => (prev === option ? null : prev));
-      touchTooltipTimerRef.current = null;
-    }, 2800);
-  };
-
-  useEffect(() => {
-    const el = skyRef.current;
-    if (!el) return;
-    const updateSize = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 100 && rect.height > 100) {
-        setSkySize({
-          width: Math.round(rect.width),
-          height: Math.round(rect.height),
-        });
-      }
-    };
-    updateSize();
-
-    if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver(updateSize);
-      observer.observe(el);
-      return () => observer.disconnect();
-    }
-    window.addEventListener("resize", updateSize);
-    return () => window.removeEventListener("resize", updateSize);
-  }, []);
-
-  // Track keyboard vs pointer modality so mouse clicks never trigger focus tooltips
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (
-        e.key === "Tab" ||
-        e.key === "ArrowUp" ||
-        e.key === "ArrowDown" ||
-        e.key === "ArrowLeft" ||
-        e.key === "ArrowRight"
-      ) {
-        isKeyboardNavRef.current = true;
-      }
-      if (e.key === "Escape") {
-        dismissAllTooltips();
-      }
-    };
-    const onPointerDown = () => {
-      isKeyboardNavRef.current = false;
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("pointerdown", onPointerDown, true);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      clearTouchTimer();
-    };
-  }, []);
-
-  // Dismiss any active tooltip when clicking/tapping outside a star
-  useEffect(() => {
-    if (!hoveredOption && !focusedOption && !inspectedOption) return;
-    const handleOutsidePointerDown = (e: PointerEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        !target ||
-        !target.closest(".constellation-node, .constellation-info-trigger")
-      ) {
-        dismissAllTooltips();
-      }
-    };
-    window.addEventListener("pointerdown", handleOutsidePointerDown, true);
-    return () => {
-      window.removeEventListener("pointerdown", handleOutsidePointerDown, true);
-    };
-  }, [hoveredOption, focusedOption, inspectedOption]);
 
   // Orchestrate fade-out -> celestial loader -> staggered emergence when fetching or switching rounds
   useEffect(() => {
@@ -326,7 +242,14 @@ export function StageConstellation({
       setIsDissolving(false);
       setRevealGen((g) => g + 1);
     }
-  }, [loadingRound, currentRound, renderedRound, showCelestialLoader, isDissolving]);
+  }, [
+    loadingRound,
+    currentRound,
+    renderedRound,
+    showCelestialLoader,
+    isDissolving,
+    dismissAllTooltips,
+  ]);
 
   const activeRound = rounds[renderedRound];
   const headerRound = rounds[currentRound];
@@ -381,7 +304,7 @@ export function StageConstellation({
     return pairs;
   }, [selectedList, nodeMap, renderedRound]);
 
-  const activeTooltipOption = hoveredOption ?? focusedOption ?? inspectedOption;
+
 
   const handleStarClick = (node: StarNode) => {
     if (isDissolving || showCelestialLoader) return;
@@ -490,25 +413,11 @@ export function StageConstellation({
         }
       >
         {showCelestialLoader ? (
-          <div className="celestial-loader-overlay" aria-live="polite">
-            <div className="celestial-loader" aria-hidden="true">
-              <span className="celestial-loader-ring-outer" />
-              <span className="celestial-loader-ring" />
-              <svg
-                className="celestial-loader-star"
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="none"
-              >
-                <path
-                  d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
-                  fill="#BCA4F5"
-                />
-              </svg>
-            </div>
-            <span>Shaping your next constellation...</span>
-          </div>
+          <CelestialLoader
+            label="Shaping your next constellation..."
+            starSize={22}
+            className="celestial-loader-overlay"
+          />
         ) : (
           <>
             <svg
@@ -799,4 +708,4 @@ export function StageConstellation({
       </div>
     </section>
   );
-}
+});

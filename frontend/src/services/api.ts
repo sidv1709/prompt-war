@@ -2,12 +2,43 @@ import type {
   AIResponseEnvelope,
   CareerIntersection,
   CareerRoadmap,
+  ExperienceFeedback,
   ExperienceScenario,
   ExperienceType,
   PolarisJourneyState,
   ReflectionPayload,
+  StartingStateId,
   UncertaintyAction,
 } from "../types/polaris";
+
+export interface StudentContextRequest {
+  startingState: StartingStateId;
+  optionalInterest?: string;
+  selectedInterests: string[];
+  uncertaintyHistory: UncertaintyAction[];
+  roundNumber?: 2 | 3;
+  exploredIntersections?: string[];
+  experienceFeedback?: Array<{
+    title: string;
+    type: ExperienceType;
+    enjoyed: ExperienceFeedback["enjoyed"];
+    learnMore: ExperienceFeedback["learnMore"];
+    challengingInGoodWay: ExperienceFeedback["challengingInGoodWay"];
+    interestedAspect?: string;
+    demonstratedSkills: string[];
+  }>;
+  experienceType?: ExperienceType;
+  topicHint?: string;
+  targetDirection?: string;
+  selectedPathway?: string;
+  completedTaskTitles?: string[];
+  revisionNote?: string;
+}
+
+export interface AIRequestOptions {
+  signal?: AbortSignal;
+  forceRefresh?: boolean;
+}
 
 function resolveApiBase(): string {
   const configured = (
@@ -25,13 +56,58 @@ function resolveApiBase(): string {
 }
 
 const API_BASE = resolveApiBase();
+const MAX_CACHE_ENTRIES = 32;
 
-const inFlightRequests = new Map<string, Promise<unknown>>();
+interface InFlightEntry {
+  cacheKey: string;
+  controller: AbortController;
+  waiters: number;
+  promise: Promise<AIResponseEnvelope<unknown>>;
+}
+
+const inFlightRequests = new Map<string, InFlightEntry>();
+const responseCache = new Map<string, AIResponseEnvelope<unknown>>();
+
+function createAbortError(): Error {
+  const err = new Error("Request cancelled.");
+  err.name = "AbortError";
+  return err;
+}
+
+export function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
+export function clearAICache(): void {
+  responseCache.clear();
+}
+
+export function abortAllAIRequests(): void {
+  for (const entry of inFlightRequests.values()) {
+    entry.controller.abort();
+  }
+  inFlightRequests.clear();
+}
+
+function setCachedResponse(
+  cacheKey: string,
+  value: AIResponseEnvelope<unknown>
+): void {
+  if (responseCache.has(cacheKey)) {
+    responseCache.delete(cacheKey);
+  } else if (responseCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = responseCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      responseCache.delete(oldestKey);
+    }
+  }
+  responseCache.set(cacheKey, value);
+}
 
 export function buildStudentContext(
   state: PolarisJourneyState,
-  overrides: Record<string, unknown> = {}
-): Record<string, unknown> {
+  overrides: Partial<StudentContextRequest> = {}
+): StudentContextRequest {
   const selectedInterests = Array.from(
     new Set([
       ...state.rounds[1].selected,
@@ -70,88 +146,205 @@ export function buildStudentContext(
   };
 }
 
+function withCallerSignal<T>(
+  promise: Promise<T>,
+  signal: AbortSignal | undefined,
+  onCallerAbort: () => void
+): Promise<T> {
+  if (!signal) {
+    return promise;
+  }
+  if (signal.aborted) {
+    onCallerAbort();
+    return Promise.reject(createAbortError());
+  }
+
+  return new Promise<T>((resolve, reject) => {
+    const handleAbort = () => {
+      onCallerAbort();
+      reject(createAbortError());
+    };
+    signal.addEventListener("abort", handleAbort, { once: true });
+
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", handleAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener("abort", handleAbort);
+        reject(err);
+      }
+    );
+  });
+}
+
 async function postAI<T>(
   endpoint: string,
-  payload: Record<string, unknown>,
-  dedupeKey: string
+  payload: StudentContextRequest,
+  dedupeKey: string,
+  options: AIRequestOptions = {}
 ): Promise<AIResponseEnvelope<T>> {
-  const existing = inFlightRequests.get(dedupeKey);
-  if (existing) {
-    return existing as Promise<AIResponseEnvelope<T>>;
+  const { signal, forceRefresh = false } = options;
+
+  if (signal?.aborted) {
+    throw createAbortError();
   }
 
-  const url = `${API_BASE}/api/ai/${endpoint}`;
-  const reqPromise = (async () => {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
+  const serializedPayload = JSON.stringify(payload);
+  const cacheKey = `${endpoint}::${serializedPayload}`;
 
-    const data = await response.json().catch(() => null);
-    if (!response.ok) {
-      const message =
-        data && typeof data.error === "string"
-          ? data.error
-          : `Request failed with status ${response.status}`;
-      throw new Error(message);
+  if (forceRefresh) {
+    responseCache.delete(cacheKey);
+    const prev = inFlightRequests.get(dedupeKey);
+    if (prev) {
+      prev.controller.abort();
+      inFlightRequests.delete(dedupeKey);
     }
-    return data as AIResponseEnvelope<T>;
-  })();
+  } else {
+    const cached = responseCache.get(cacheKey);
+    if (cached) {
+      // Refresh LRU ordering
+      responseCache.delete(cacheKey);
+      responseCache.set(cacheKey, cached);
+      return cached as AIResponseEnvelope<T>;
+    }
 
-  inFlightRequests.set(dedupeKey, reqPromise);
-  try {
-    return await reqPromise;
-  } finally {
-    inFlightRequests.delete(dedupeKey);
+    const existing = inFlightRequests.get(dedupeKey);
+    if (existing) {
+      if (existing.cacheKey === cacheKey) {
+        existing.waiters += 1;
+        return withCallerSignal(
+          existing.promise as Promise<AIResponseEnvelope<T>>,
+          signal,
+          () => {
+            existing.waiters -= 1;
+            if (existing.waiters <= 0) {
+              existing.controller.abort();
+              if (inFlightRequests.get(dedupeKey) === existing) {
+                inFlightRequests.delete(dedupeKey);
+              }
+            }
+          }
+        );
+      }
+      // Payload superseded previous in-flight request for this slot
+      existing.controller.abort();
+      inFlightRequests.delete(dedupeKey);
+    }
   }
+
+  const controller = new AbortController();
+  const url = `${API_BASE}/api/ai/${endpoint}`;
+
+  const entry: InFlightEntry = {
+    cacheKey,
+    controller,
+    waiters: 1,
+    promise: (async () => {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: serializedPayload,
+        signal: controller.signal,
+      });
+
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        const message =
+          data && typeof data.error === "string"
+            ? data.error
+            : `Request failed with status ${response.status}`;
+        throw new Error(message);
+      }
+
+      const envelope = data as AIResponseEnvelope<unknown>;
+      if (envelope.source === "ai") {
+        setCachedResponse(cacheKey, envelope);
+      }
+      return envelope;
+    })().finally(() => {
+      if (inFlightRequests.get(dedupeKey) === entry) {
+        inFlightRequests.delete(dedupeKey);
+      }
+    }),
+  };
+
+  inFlightRequests.set(dedupeKey, entry);
+
+  return withCallerSignal(
+    entry.promise as Promise<AIResponseEnvelope<T>>,
+    signal,
+    () => {
+      entry.waiters -= 1;
+      if (entry.waiters <= 0) {
+        entry.controller.abort();
+        if (inFlightRequests.get(dedupeKey) === entry) {
+          inFlightRequests.delete(dedupeKey);
+        }
+      }
+    }
+  );
 }
 
 export function fetchNextInterests(
   state: PolarisJourneyState,
-  roundNumber: 2 | 3
+  roundNumber: 2 | 3,
+  options?: AIRequestOptions
 ): Promise<AIResponseEnvelope<{ promptLabel: string; options: string[] }>> {
   return postAI(
     "interests",
     buildStudentContext(state, { roundNumber }),
-    `interests-${roundNumber}`
+    `interests-${roundNumber}`,
+    options
   );
 }
 
 export function fetchIntersections(
-  state: PolarisJourneyState
+  state: PolarisJourneyState,
+  options?: AIRequestOptions
 ): Promise<AIResponseEnvelope<CareerIntersection[]>> {
   return postAI(
     "intersections",
     buildStudentContext(state),
-    "intersections"
+    "intersections",
+    options
   );
 }
 
 export function fetchExperienceScenario(
   state: PolarisJourneyState,
   experienceType?: ExperienceType,
-  topicHint?: string
+  topicHint?: string,
+  options?: AIRequestOptions
 ): Promise<AIResponseEnvelope<ExperienceScenario>> {
   const topicKey = topicHint?.trim().toLowerCase() || "default";
   return postAI(
     "experience",
     buildStudentContext(state, { experienceType, topicHint }),
-    `experience-${experienceType ?? "default"}-${topicKey}`
+    `experience-${experienceType ?? "default"}-${topicKey}`,
+    options
   );
 }
 
 export function fetchReflection(
-  state: PolarisJourneyState
+  state: PolarisJourneyState,
+  options?: AIRequestOptions
 ): Promise<AIResponseEnvelope<ReflectionPayload>> {
-  return postAI("reflection", buildStudentContext(state), "reflection");
+  return postAI(
+    "reflection",
+    buildStudentContext(state),
+    "reflection",
+    options
+  );
 }
 
 export function fetchRoadmap(
   state: PolarisJourneyState,
   targetDirection?: string,
   selectedPathway?: string,
-  revisionNote?: string
+  revisionNote?: string,
+  options?: AIRequestOptions
 ): Promise<AIResponseEnvelope<CareerRoadmap>> {
   return postAI(
     "roadmap",
@@ -160,6 +353,7 @@ export function fetchRoadmap(
       selectedPathway,
       revisionNote,
     }),
-    `roadmap-${targetDirection ?? "default"}`
+    `roadmap-${targetDirection ?? "default"}`,
+    options
   );
 }

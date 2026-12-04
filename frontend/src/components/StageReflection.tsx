@@ -6,6 +6,7 @@ import type {
   ExperienceType,
   ReflectionPayload,
 } from "../types/polaris";
+import { CelestialLoader } from "./CelestialIcons";
 import { SourceNotice } from "./SourceNotice";
 
 interface StageReflectionProps {
@@ -142,25 +143,10 @@ export function StageReflection({
       )}
 
       {loading || !reflection ? (
-        <div className="celestial-panel loading-box stagger-3" aria-live="polite">
-          <div className="celestial-loader" aria-hidden="true">
-            <span className="celestial-loader-ring-outer" />
-            <span className="celestial-loader-ring" />
-            <svg
-              className="celestial-loader-star"
-              width="20"
-              height="20"
-              viewBox="0 0 24 24"
-              fill="none"
-            >
-              <path
-                d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
-                fill="#BCA4F5"
-              />
-            </svg>
-          </div>
-          <span>Mapping your personal constellation...</span>
-        </div>
+        <CelestialLoader
+          label="Mapping your personal constellation..."
+          className="celestial-panel loading-box stagger-3"
+        />
       ) : (
         <>
           <div className="personal-constellation-frame stagger-2">

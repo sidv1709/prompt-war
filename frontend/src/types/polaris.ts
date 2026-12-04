@@ -203,6 +203,7 @@ export interface PolarisJourneyState {
   comparedPathwayIds: [string, string];
   roadmap?: CareerRoadmap;
   roadmapSource?: AISource;
+  sidebarUnlocked?: boolean;
   stale?: {
     round2?: boolean;
     round3?: boolean;

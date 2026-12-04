@@ -1,22 +1,31 @@
-export type StartingStateId =
-  | "no-idea"
-  | "curious-many"
-  | "unsure-idea"
-  | "pushed-direction"
-  | "not-explored";
+export const STARTING_STATE_IDS = [
+  "no-idea",
+  "curious-many",
+  "unsure-idea",
+  "pushed-direction",
+  "not-explored",
+] as const;
 
-export type UncertaintyAction =
-  | "not-sure"
-  | "nothing-interests"
-  | "surprise-me"
-  | "explore-different";
+export type StartingStateId = (typeof STARTING_STATE_IDS)[number];
 
-export type ExperienceType =
-  | "design-planning"
-  | "logic-puzzle"
-  | "resource-allocation"
-  | "pattern-interpretation"
-  | "human-decision";
+export const UNCERTAINTY_ACTIONS = [
+  "not-sure",
+  "nothing-interests",
+  "surprise-me",
+  "explore-different",
+] as const;
+
+export type UncertaintyAction = (typeof UNCERTAINTY_ACTIONS)[number];
+
+export const EXPERIENCE_TYPES = [
+  "design-planning",
+  "logic-puzzle",
+  "resource-allocation",
+  "pattern-interpretation",
+  "human-decision",
+] as const;
+
+export type ExperienceType = (typeof EXPERIENCE_TYPES)[number];
 
 export type AISource = "ai" | "fallback";
 
