@@ -133,10 +133,11 @@ export function fetchExperienceScenario(
   experienceType?: ExperienceType,
   topicHint?: string
 ): Promise<AIResponseEnvelope<ExperienceScenario>> {
+  const topicKey = topicHint?.trim().toLowerCase() || "default";
   return postAI(
     "experience",
     buildStudentContext(state, { experienceType, topicHint }),
-    `experience-${experienceType ?? "default"}`
+    `experience-${experienceType ?? "default"}-${topicKey}`
   );
 }
 

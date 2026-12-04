@@ -402,21 +402,39 @@ select {
   .constellation-node-wrap,
   .constellation-node-reveal,
   .constellation-tooltip,
+  .intersection-star-wrap,
+  .intersection-career-wrap,
+  .intersection-node-reveal,
+  .intersection-career-ring-outer,
+  .intersection-career-ring,
+  .intersection-line,
+  .intersection-line-glow,
+  .intersection-detail-reveal,
   .celestial-loader-ring,
   .celestial-loader-ring-outer,
   .celestial-loader-star,
   .connection-animated,
   .connection-glow-line,
-  .spark-dot {
+  .spark-dot,
+  .pathway-detail-stage,
+  .pathway-star-node,
+  .exp-consequence-reveal,
+  .exp-outcome-reveal {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;
   }
-  .constellation-node-wrap {
+  .constellation-node-wrap,
+  .intersection-star-wrap,
+  .intersection-career-wrap {
     transform: translate(-50%, -50%) !important;
   }
   .constellation-tooltip {
+    opacity: 0 !important;
     transform: translateX(var(--tooltip-tx, 0)) !important;
+  }
+  .constellation-tooltip.is-open {
+    opacity: 1 !important;
   }
   .constellation-node-reveal.is-dissolving {
     opacity: 0 !important;
@@ -1251,12 +1269,18 @@ select {
   transform: scale(1.08);
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .constellation-info-trigger {
+    display: none;
+  }
+}
+
 .constellation-tooltip {
   position: absolute;
   z-index: 40;
   width: max-content;
-  max-width: min(260px, 74vw);
-  padding: 0.55rem 0.78rem;
+  max-width: min(268px, 74vw);
+  padding: 0.56rem 0.8rem;
   border-radius: var(--radius-sm);
   background: rgba(12, 12, 20, 0.96);
   border: 1px solid rgba(188, 164, 245, 0.36);
@@ -1268,7 +1292,19 @@ select {
     0 10px 28px rgba(0, 0, 0, 0.65),
     0 0 20px rgba(188, 164, 245, 0.14);
   pointer-events: none;
-  animation: tooltipEmerge 0.2s var(--ease-cinematic) both;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(var(--tooltip-tx, 0)) translateY(5px) scale(0.97);
+  transition:
+    opacity 0.2s ease,
+    transform 0.22s var(--ease-cinematic),
+    visibility 0.2s ease;
+}
+
+.constellation-tooltip.is-open {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(var(--tooltip-tx, 0)) translateY(0) scale(1);
 }
 
 .constellation-tooltip.is-above {
@@ -1282,7 +1318,6 @@ select {
 .constellation-tooltip.align-center {
   left: 50%;
   --tooltip-tx: -50%;
-  transform: translateX(-50%);
 }
 
 .constellation-tooltip.align-left {
@@ -1349,38 +1384,422 @@ select {
   animation: celestialPulseRing 2.2s ease-in-out infinite;
 }
 
-/* Intersection Graph */
-.intersection-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 0.95fr);
-  gap: 1.5rem;
-  align-items: start;
-}
-
-.intersection-canvas {
+/* Intersection Open Celestial Network */
+.intersection-sky {
   position: relative;
   width: 100%;
-  min-height: 440px;
-  border-radius: var(--radius-lg);
-  background:
-    radial-gradient(circle at 50% 50%, rgba(188, 164, 245, 0.06), transparent 70%),
-    rgba(8, 8, 13, 0.82);
-  border: 1px solid rgba(188, 164, 245, 0.16);
-  overflow: hidden;
+  height: clamp(490px, 61vh, 610px);
+  background: radial-gradient(
+    ellipse 72% 62% at 50% 48%,
+    rgba(188, 164, 245, 0.05) 0%,
+    rgba(162, 191, 232, 0.025) 48%,
+    transparent 78%
+  );
+  overflow: visible;
+  transition: min-height 0.32s var(--ease-cinematic);
 }
 
-.graph-node-interest {
-  cursor: default;
-  transition: opacity 0.25s ease;
+.intersection-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
 }
 
-.graph-node-dest {
+.intersection-link-group {
+  transition: opacity 0.34s ease;
+}
+
+.intersection-link-group.is-dimmed {
+  opacity: 0.24;
+}
+
+.intersection-link-group.is-active {
+  opacity: 1;
+}
+
+.intersection-line {
+  fill: none;
+  stroke-width: 1.05;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: drawLine 0.72s var(--ease-cinematic) var(--line-delay, 220ms) both;
+  transition: stroke-width 0.3s ease, stroke-opacity 0.3s ease;
+}
+
+.intersection-link-group.is-active .intersection-line {
+  stroke-width: 1.55;
+}
+
+.intersection-line-glow {
+  fill: none;
+  stroke: rgba(188, 164, 245, 0.22);
+  stroke-width: 4.5;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: drawLine 0.72s var(--ease-cinematic) var(--line-delay, 220ms) both;
+}
+
+.intersection-node-reveal {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: starEmerge 0.56s var(--ease-cinematic) var(--reveal-delay, 0ms) both;
+}
+
+/* Interest stars on the Intersection sky */
+.intersection-star-wrap {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, -50%);
+  animation: floatGentle var(--float-duration, 7.5s) ease-in-out infinite;
+  animation-delay: var(--float-delay, 0s);
+  transition: left 0.36s var(--ease-cinematic), top 0.36s var(--ease-cinematic),
+    opacity 0.32s ease;
+}
+
+.intersection-star-wrap.is-dimmed {
+  opacity: 0.54;
+}
+
+.intersection-star-wrap.is-connected {
+  z-index: 5;
+  opacity: 1;
+}
+
+.intersection-star-wrap:hover,
+.intersection-star-wrap:focus-within,
+.intersection-star-wrap.is-tooltip-open {
+  z-index: 30;
+  opacity: 1;
+}
+
+.intersection-interest-btn {
+  position: relative;
+  background: transparent;
+  border: none;
+  padding: 0.35rem 0.45rem;
+  min-width: 44px;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.42rem;
   cursor: pointer;
-  transition: opacity 0.25s ease, transform 0.2s ease;
+  color: rgba(245, 243, 250, 0.86);
+  transition: transform 0.24s var(--ease-settle), color 0.24s ease;
 }
 
-.graph-node-dest:focus-visible {
+.intersection-interest-btn:hover,
+.intersection-interest-btn:focus-visible {
+  transform: translateY(-1px) scale(1.04);
+  color: var(--text-primary);
+}
+
+.intersection-interest-dot {
+  position: relative;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #f5f3fa 15%, #a2bfe8 72%, transparent 100%);
+  border: 1px solid rgba(162, 191, 232, 0.6);
+  box-shadow: 0 0 12px rgba(162, 191, 232, 0.48);
+  flex-shrink: 0;
+  transition: transform 0.28s var(--ease-cinematic), box-shadow 0.28s ease,
+    border-color 0.24s ease, background 0.24s ease;
+}
+
+.intersection-interest-dot::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1px solid rgba(162, 191, 232, 0.16);
+  opacity: 0.5;
+  transition: transform 0.3s var(--ease-cinematic), border-color 0.24s ease,
+    opacity 0.24s ease;
+}
+
+.intersection-interest-btn.is-connected .intersection-interest-dot {
+  transform: scale(1.22);
+  background: radial-gradient(circle, #ffffff 22%, #bca4f5 80%, transparent 100%);
+  border-color: rgba(245, 243, 250, 0.82);
+  box-shadow:
+    0 0 16px rgba(188, 164, 245, 0.86),
+    0 0 28px rgba(162, 191, 232, 0.45);
+}
+
+.intersection-interest-btn.is-connected .intersection-interest-dot::after {
+  opacity: 1;
+  transform: scale(1.25);
+  border-color: rgba(188, 164, 245, 0.46);
+}
+
+.intersection-interest-label {
+  display: block;
+  max-width: 132px;
+  font-size: 0.74rem;
+  line-height: 1.25;
+  font-weight: 450;
+  text-align: center;
+  text-wrap: balance;
+  color: inherit;
+  text-shadow:
+    0 1px 10px rgba(3, 3, 5, 0.96),
+    0 0 18px rgba(3, 3, 5, 0.9);
+}
+
+.intersection-interest-btn.is-connected .intersection-interest-label {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+/* Career destination celestial bodies */
+.intersection-career-wrap {
+  position: absolute;
+  z-index: 6;
+  transform: translate(-50%, -50%);
+  animation: floatGentle var(--float-duration, 9s) ease-in-out infinite;
+  animation-delay: var(--float-delay, 0s);
+  transition: left 0.36s var(--ease-cinematic), top 0.36s var(--ease-cinematic),
+    opacity 0.32s ease;
+}
+
+.intersection-career-wrap.is-dimmed {
+  opacity: 0.76;
+}
+
+.intersection-career-wrap.is-selected {
+  z-index: 10;
+  opacity: 1;
+}
+
+.intersection-career-wrap:hover,
+.intersection-career-wrap:focus-within,
+.intersection-career-wrap.is-tooltip-open {
+  z-index: 32;
+  opacity: 1;
+}
+
+.intersection-career-btn {
+  position: relative;
+  background: transparent;
+  border: none;
+  padding: 0.25rem 0.35rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  color: var(--text-secondary);
+  transition: transform 0.28s var(--ease-settle), color 0.24s ease;
+}
+
+.intersection-career-btn:hover,
+.intersection-career-btn:focus-visible {
+  transform: scale(1.05);
+  color: var(--text-primary);
+}
+
+.intersection-career-btn:active {
+  transform: scale(0.97);
+}
+
+.intersection-career-btn:focus-visible {
   outline: none;
+}
+
+.intersection-career-btn:focus-visible .intersection-career-orb {
+  box-shadow: 0 0 0 2px var(--accent-primary);
+}
+
+.intersection-career-orb {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.34s var(--ease-cinematic);
+}
+
+.intersection-career-halo {
+  position: absolute;
+  inset: -16px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(188, 164, 245, 0.2) 0%,
+    rgba(162, 191, 232, 0.08) 48%,
+    transparent 74%
+  );
+  opacity: 0.65;
+  transition: opacity 0.34s ease, transform 0.34s var(--ease-cinematic);
+}
+
+.intersection-career-ring-outer {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px dashed rgba(162, 191, 232, 0.28);
+  animation: orbitalDrift 60s linear infinite;
+  transition: border-color 0.3s ease;
+}
+
+.intersection-career-ring {
+  position: absolute;
+  inset: 9px;
+  border-radius: 50%;
+  border: 1px solid rgba(188, 164, 245, 0.36);
+  background: radial-gradient(
+    circle,
+    rgba(188, 164, 245, 0.16) 0%,
+    rgba(16, 16, 26, 0.56) 72%,
+    rgba(3, 3, 5, 0.3) 100%
+  );
+  animation: orbitalDrift 42s linear infinite reverse;
+  transition: border-color 0.3s ease, background 0.3s ease, box-shadow 0.34s ease;
+}
+
+.intersection-career-core {
+  position: relative;
+  z-index: 2;
+  color: rgba(188, 164, 245, 0.88);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 0 10px rgba(188, 164, 245, 0.55));
+  transition: transform 0.3s var(--ease-cinematic), color 0.24s ease,
+    filter 0.3s ease;
+}
+
+.intersection-career-btn.is-selected .intersection-career-orb {
+  transform: scale(1.08);
+}
+
+.intersection-career-btn.is-selected .intersection-career-halo {
+  opacity: 1;
+  transform: scale(1.22);
+  background: radial-gradient(
+    circle,
+    rgba(188, 164, 245, 0.38) 0%,
+    rgba(162, 191, 232, 0.14) 50%,
+    transparent 76%
+  );
+}
+
+.intersection-career-btn.is-selected .intersection-career-ring-outer {
+  border-color: rgba(162, 191, 232, 0.52);
+}
+
+.intersection-career-btn.is-selected .intersection-career-ring {
+  border-color: rgba(245, 243, 250, 0.72);
+  background: radial-gradient(
+    circle,
+    rgba(188, 164, 245, 0.34) 0%,
+    rgba(162, 191, 232, 0.14) 60%,
+    rgba(16, 16, 28, 0.65) 100%
+  );
+  box-shadow:
+    0 0 28px rgba(188, 164, 245, 0.45),
+    0 0 10px rgba(245, 243, 250, 0.24);
+}
+
+.intersection-career-btn.is-selected .intersection-career-core {
+  color: #f5f3fa;
+  transform: scale(1.12);
+  filter: drop-shadow(0 0 14px rgba(245, 243, 250, 0.9));
+}
+
+.intersection-career-label {
+  display: block;
+  max-width: 178px;
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  line-height: 1.24;
+  font-weight: 500;
+  text-align: center;
+  text-wrap: balance;
+  color: rgba(245, 243, 250, 0.82);
+  text-shadow:
+    0 1px 12px rgba(3, 3, 5, 0.98),
+    0 0 22px rgba(3, 3, 5, 0.92);
+  transition: color 0.24s ease;
+}
+
+.intersection-career-btn.is-selected .intersection-career-label {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* Selected career revelation beneath the Intersection sky */
+.intersection-detail-wrap {
+  max-width: 820px;
+  margin: 0.65rem auto 0;
+}
+
+.intersection-world-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.42rem;
+  margin-bottom: 1.1rem;
+}
+
+.intersection-world-tab {
+  padding: 0.36rem 0.78rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(188, 164, 245, 0.16);
+  background: rgba(10, 10, 18, 0.65);
+  color: var(--text-secondary);
+  font-size: 0.77rem;
+  font-weight: 450;
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease,
+    background-color 0.22s ease, transform 0.18s var(--ease-settle);
+}
+
+.intersection-world-tab:hover {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+
+.intersection-world-tab.is-active {
+  color: var(--text-primary);
+  border-color: rgba(188, 164, 245, 0.56);
+  background: rgba(188, 164, 245, 0.16);
+}
+
+.intersection-detail-reveal {
+  background: rgba(12, 12, 20, 0.72);
+  border: 1px solid rgba(188, 164, 245, 0.2);
+  border-radius: var(--radius-md);
+  padding: 1.35rem 1.5rem;
+  box-shadow: 0 0 38px rgba(188, 164, 245, 0.1);
+  animation: fadeUpSoft 0.38s var(--ease-cinematic) both;
+}
+
+.intersection-detail-title {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.16rem, 2vw, 1.42rem);
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.intersection-detail-copy {
+  margin: 0 0 1.2rem;
+  color: var(--text-secondary);
+  font-size: 0.94rem;
+  line-height: 1.6;
 }
 
 /* Segmented & Controls */
@@ -1638,13 +2057,910 @@ select {
 .pathway-compare-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2rem;
+  gap: 2.25rem;
   position: relative;
 }
 
 .pathway-compare-col + .pathway-compare-col {
   border-left: 1px solid rgba(188, 164, 245, 0.12);
-  padding-left: 2rem;
+  padding-left: 2.25rem;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Open-Sky Experience Interactive Games                                      */
+/* -------------------------------------------------------------------------- */
+.exp-open-workspace {
+  padding-top: 0.15rem;
+}
+
+.exp-loader-open {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  min-height: 290px;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.exp-objective-bar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.exp-objective-text {
+  max-width: 66ch;
+}
+
+.exp-objective-tag {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--accent-secondary);
+  margin-bottom: 0.25rem;
+  letter-spacing: 0.02em;
+}
+
+.exp-objective-goal {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--text-primary);
+}
+
+.exp-context-note {
+  margin: 0.65rem 0 0;
+  padding-left: 0.85rem;
+  border-left: 1px solid rgba(188, 164, 245, 0.28);
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  line-height: 1.55;
+  max-width: 68ch;
+}
+
+/* Design Studio */
+.exp-design-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  gap: 1.85rem;
+  align-items: start;
+}
+
+.exp-preview-stage {
+  position: relative;
+}
+
+.exp-preview-hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.82rem;
+  margin-bottom: 0.55rem;
+}
+
+.exp-blueprint-canvas {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 380 / 300;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(188, 164, 245, 0.06) 0%,
+    rgba(162, 191, 232, 0.02) 55%,
+    transparent 76%
+  );
+}
+
+.exp-blueprint-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.exp-blueprint-node {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  min-width: 92px;
+  max-width: 128px;
+  padding: 0.36rem 0.55rem;
+  border-radius: var(--radius-sm);
+  border: 1px dashed rgba(162, 191, 232, 0.24);
+  background: rgba(8, 8, 14, 0.88);
+  color: var(--text-secondary);
+  text-align: center;
+  cursor: default;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.08rem;
+  transition: border-color 0.24s ease, background 0.24s ease,
+    box-shadow 0.24s ease, transform 0.2s var(--ease-settle);
+}
+
+.exp-blueprint-node.is-filled {
+  border-style: solid;
+  border-color: rgba(188, 164, 245, 0.62);
+  background: rgba(18, 16, 30, 0.94);
+  color: var(--text-primary);
+  box-shadow: 0 0 20px rgba(188, 164, 245, 0.2);
+  cursor: pointer;
+}
+
+.exp-blueprint-node.is-filled:hover {
+  transform: translate(-50%, -50%) scale(1.04);
+  border-color: var(--accent-primary);
+}
+
+.exp-blueprint-node-tag {
+  font-size: 0.65rem;
+  color: var(--accent-secondary);
+  letter-spacing: 0.02em;
+}
+
+.exp-blueprint-node-name {
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.exp-blueprint-node-empty {
+  font-size: 0.7rem;
+  color: var(--text-secondary);
+}
+
+.exp-qualities-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  font-size: 0.79rem;
+  margin-top: 0.45rem;
+  padding-top: 0.55rem;
+  border-top: 1px solid rgba(188, 164, 245, 0.1);
+}
+
+.exp-module-list {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.exp-game-choice {
+  width: 100%;
+  text-align: left;
+  padding: 0.78rem 0.95rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(188, 164, 245, 0.14);
+  background: rgba(8, 8, 14, 0.54);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease,
+    transform 0.18s var(--ease-settle), box-shadow 0.22s ease;
+}
+
+.exp-game-choice:hover:not(:disabled) {
+  border-color: rgba(188, 164, 245, 0.4);
+  background: rgba(16, 16, 26, 0.72);
+  transform: translateY(-1px);
+}
+
+.exp-game-choice:active:not(:disabled) {
+  transform: scale(0.988);
+}
+
+.exp-game-choice:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.exp-game-choice.is-selected {
+  border-color: var(--accent-primary);
+  background: rgba(188, 164, 245, 0.11);
+  box-shadow: 0 0 20px rgba(188, 164, 245, 0.14);
+}
+
+.exp-game-choice-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.24rem;
+}
+
+.exp-choice-title {
+  font-family: var(--font-display);
+  font-size: 0.89rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.35;
+}
+
+.exp-choice-metric {
+  font-size: 0.78rem;
+  color: var(--accent-primary);
+  flex-shrink: 0;
+}
+
+.exp-choice-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+}
+
+.exp-choice-stack {
+  display: grid;
+  gap: 0.55rem;
+}
+
+.exp-choice-feedback {
+  margin: 0.5rem 0 0;
+  font-size: 0.81rem;
+  line-height: 1.48;
+  color: var(--text-secondary);
+}
+
+/* Logic Pipeline */
+.exp-logic-topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+}
+
+.exp-logic-rule {
+  margin: 0;
+  font-size: 0.87rem;
+  line-height: 1.5;
+  color: var(--text-primary);
+  max-width: 64ch;
+}
+
+.exp-pipeline {
+  display: grid;
+  gap: 0;
+}
+
+.exp-logic-node {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(188, 164, 245, 0.15);
+  background: rgba(8, 8, 14, 0.52);
+  padding: 0.2rem 0.45rem 0.2rem 0.2rem;
+  transition: border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
+}
+
+.exp-logic-node.is-armed {
+  border-color: var(--accent-primary);
+  background: rgba(188, 164, 245, 0.13);
+  box-shadow: 0 0 22px rgba(188, 164, 245, 0.18);
+}
+
+.exp-logic-node.is-aligned {
+  border-color: rgba(134, 212, 190, 0.52);
+  background: rgba(134, 212, 190, 0.06);
+}
+
+.exp-logic-node.is-off {
+  border-color: rgba(229, 185, 138, 0.42);
+}
+
+.exp-logic-node-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  text-align: left;
+  background: transparent;
+  border: none;
+  padding: 0.62rem 0.72rem;
+  cursor: pointer;
+}
+
+.exp-logic-index {
+  font-family: var(--font-display);
+  font-size: 0.78rem;
+  color: var(--accent-secondary);
+  flex-shrink: 0;
+}
+
+.exp-logic-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.16rem;
+  flex: 1;
+}
+
+.exp-logic-label {
+  font-size: 0.89rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.exp-logic-clue {
+  font-size: 0.79rem;
+  color: var(--text-secondary);
+}
+
+.exp-logic-state {
+  font-size: 0.75rem;
+  color: #e5b98a;
+  flex-shrink: 0;
+}
+
+.exp-logic-state.is-ok {
+  color: #86d4be;
+}
+
+.exp-logic-arrows {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.exp-arrow-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(188, 164, 245, 0.16);
+  background: rgba(16, 16, 24, 0.7);
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.82rem;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+
+.exp-arrow-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.exp-arrow-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.exp-logic-link {
+  display: flex;
+  padding-left: 1.4rem;
+  height: 18px;
+}
+
+.exp-logic-filament {
+  width: 1px;
+  height: 100%;
+  background: rgba(162, 191, 232, 0.22);
+  transition: background 0.25s ease, box-shadow 0.25s ease;
+}
+
+.exp-logic-filament.is-lit {
+  background: #86d4be;
+  box-shadow: 0 0 8px rgba(134, 212, 190, 0.7);
+}
+
+.exp-feedback-inline {
+  margin-top: 0.9rem;
+  font-size: 0.84rem;
+  color: var(--accent-secondary);
+}
+
+/* Resource Allocation */
+.exp-resource-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.2fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+.exp-resource-visual {
+  position: sticky;
+  top: 5.5rem;
+}
+
+.exp-ring-wrap {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+}
+
+.exp-ring-svg {
+  width: 122px;
+  height: 122px;
+  flex-shrink: 0;
+}
+
+.exp-ring-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.25rem;
+}
+
+.exp-slider-list {
+  display: grid;
+  gap: 1.15rem;
+}
+
+.exp-slider-row {
+  padding-bottom: 0.95rem;
+  border-bottom: 1px solid rgba(188, 164, 245, 0.1);
+}
+
+.exp-slider-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.exp-slider-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.exp-slider-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.exp-slider-readout {
+  font-size: 0.81rem;
+  color: var(--text-secondary);
+}
+
+.exp-slider-desc {
+  margin: 0.22rem 0 0.55rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
+.exp-slider-track-wrap {
+  display: grid;
+  gap: 0.32rem;
+}
+
+.exp-floor-bar {
+  position: relative;
+  height: 3px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.exp-floor-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--radius-pill);
+  opacity: 0.7;
+  transition: width 0.2s ease;
+}
+
+.exp-floor-tick {
+  position: absolute;
+  top: -3px;
+  width: 2px;
+  height: 9px;
+  background: rgba(245, 243, 250, 0.68);
+  border-radius: 1px;
+  transform: translateX(-50%);
+}
+
+/* Pattern Telemetry Scope */
+.exp-scope-wrap {
+  padding: 0.25rem 0;
+}
+
+.exp-scope-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.6rem;
+}
+
+.exp-scope-title {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.exp-scope-readout {
+  font-size: 0.83rem;
+  color: var(--accent-secondary);
+}
+
+.exp-scope-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.exp-prompt-question {
+  margin: 0 0 0.8rem;
+  font-family: var(--font-display);
+  font-size: 0.96rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+/* Human Choices Orbit */
+.exp-human-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.15fr);
+  gap: 1.6rem;
+  align-items: center;
+  margin-bottom: 1.2rem;
+}
+
+.exp-human-orbit {
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(188, 164, 245, 0.05) 0%,
+    transparent 74%
+  );
+}
+
+.exp-dilemma-copy {
+  margin: 0;
+  font-size: 0.93rem;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.exp-consequence-reveal {
+  margin-top: 0.9rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(188, 164, 245, 0.16);
+  font-size: 0.85rem;
+  line-height: 1.52;
+  animation: fadeUpSoft 0.28s var(--ease-cinematic) both;
+}
+
+/* Outcome & Reflection */
+.exp-outcome-reveal {
+  max-width: 720px;
+  padding-top: 0.4rem;
+}
+
+.exp-outcome-title {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.22rem, 2.2vw, 1.55rem);
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.exp-reflection-form {
+  display: grid;
+  gap: 1.05rem;
+  padding-top: 1rem;
+  border-top: 1px solid rgba(188, 164, 245, 0.14);
+}
+
+.exp-reflection-label {
+  font-size: 0.87rem;
+  font-weight: 500;
+  margin-bottom: 0.45rem;
+  color: var(--text-primary);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Pathways — Open Celestial Routes & Side-by-Side Comparison                 */
+/* -------------------------------------------------------------------------- */
+.pathway-orbit-nav {
+  position: relative;
+  padding: 0.5rem 0 0.75rem;
+}
+
+.pathway-orbit-track {
+  position: absolute;
+  left: 10%;
+  right: 10%;
+  top: 32px;
+  height: 1px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.pathway-orbit-track-base {
+  position: absolute;
+  inset: 0;
+  background: rgba(188, 164, 245, 0.14);
+}
+
+.pathway-orbit-track-lit {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(188, 164, 245, 0.65),
+    rgba(162, 191, 232, 0.65)
+  );
+  transform-origin: left center;
+  transition: transform 0.42s var(--ease-cinematic);
+}
+
+.pathway-node-row {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.75rem;
+}
+
+.pathway-star-node {
+  background: transparent;
+  border: none;
+  padding: 0.25rem 0.35rem 0.45rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.42rem;
+  cursor: pointer;
+  color: var(--text-secondary);
+  animation: fadeUpSoft 0.46s var(--ease-cinematic) var(--item-delay, 0ms) both;
+  transition: color 0.24s ease, transform 0.24s var(--ease-settle);
+}
+
+.pathway-star-node:hover {
+  color: var(--text-primary);
+  transform: translateY(-2px);
+}
+
+.pathway-star-orb {
+  position: relative;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(
+    circle,
+    rgba(16, 16, 26, 0.92) 45%,
+    rgba(3, 3, 5, 0.96) 100%
+  );
+  border: 1px solid rgba(188, 164, 245, 0.2);
+  color: var(--route-accent, var(--accent-secondary));
+  transition: border-color 0.26s ease, box-shadow 0.3s ease,
+    transform 0.28s var(--ease-cinematic);
+}
+
+.pathway-star-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 1px dashed transparent;
+  transition: border-color 0.28s ease, transform 0.35s var(--ease-cinematic);
+}
+
+.pathway-star-node.is-active .pathway-star-orb {
+  transform: scale(1.08);
+  border-color: var(--route-accent, var(--accent-primary));
+  box-shadow: 0 0 26px rgba(188, 164, 245, 0.28);
+  color: var(--text-primary);
+}
+
+.pathway-star-node.is-active .pathway-star-ring {
+  border-color: rgba(188, 164, 245, 0.38);
+}
+
+.pathway-star-node.is-chosen .pathway-star-orb::after {
+  content: "";
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--route-accent, var(--accent-primary));
+  box-shadow: 0 0 10px var(--route-accent, var(--accent-primary));
+}
+
+.pathway-star-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pathway-star-title {
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: inherit;
+  line-height: 1.25;
+}
+
+.pathway-star-node.is-active .pathway-star-title {
+  color: var(--text-primary);
+}
+
+.pathway-star-cue {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  line-height: 1.25;
+}
+
+.pathway-detail-stage {
+  margin-top: 1.45rem;
+  padding-top: 1.45rem;
+  border-top: 1px solid rgba(188, 164, 245, 0.14);
+  animation: fadeUpSoft 0.36s var(--ease-cinematic) both;
+}
+
+.pathway-detail-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+}
+
+.pathway-detail-title {
+  margin: 0 0 0.45rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.16rem, 2.1vw, 1.42rem);
+  font-weight: 500;
+  line-height: 1.25;
+  color: var(--text-primary);
+}
+
+.pathway-detail-summary {
+  margin: 0;
+  max-width: 64ch;
+  font-size: 0.9rem;
+  line-height: 1.58;
+  color: var(--text-secondary);
+}
+
+.pathway-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.pathway-disclosure-block {
+  border-bottom: 1px solid rgba(188, 164, 245, 0.11);
+}
+
+.pathway-disclosure-trigger {
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 0.95rem 0.1rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-primary);
+  transition: color 0.18s ease;
+}
+
+.pathway-disclosure-trigger:hover .pathway-disclosure-label {
+  color: var(--accent-primary);
+}
+
+.pathway-disclosure-label {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 500;
+  transition: color 0.18s ease;
+}
+
+.pathway-disclosure-preview {
+  display: block;
+  margin-top: 0.16rem;
+  font-size: 0.79rem;
+  color: var(--text-secondary);
+}
+
+.pathway-disclosure-chevron {
+  font-size: 1.1rem;
+  color: var(--accent-secondary);
+  flex-shrink: 0;
+}
+
+.pathway-split-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem 2rem;
+  padding: 0.25rem 0 1.2rem;
+}
+
+.pathway-subhead {
+  margin: 0 0 0.4rem;
+  font-size: 0.81rem;
+  font-weight: 500;
+  color: var(--accent-secondary);
+  letter-spacing: 0.02em;
+}
+
+.pathway-clean-list {
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.pathway-requirement-copy {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.pathway-compare-open {
+  padding-top: 0.25rem;
+}
+
+.pathway-compare-selectors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 1rem;
+  align-items: end;
+}
+
+.pathway-select-label {
+  display: block;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+  margin-bottom: 0.35rem;
+}
+
+.pathway-swap-btn {
+  margin-bottom: 0.18rem;
+}
+
+.pathway-compare-col-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin-bottom: 0.55rem;
+}
+
+.pathway-compare-glyph {
+  margin-top: 0.15rem;
+  flex-shrink: 0;
+}
+
+.pathway-compare-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--text-primary);
+}
+
+.pathway-compare-summary {
+  margin: 0 0 0.9rem;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.pathway-compare-section {
+  margin-bottom: 0.95rem;
 }
 
 /* Trajectory Orbital Timeline */
@@ -1800,12 +3116,6 @@ select {
   box-shadow: var(--glow-violet);
 }
 
-@media (max-width: 900px) {
-  .intersection-layout {
-    grid-template-columns: 1fr;
-  }
-}
-
 @media (max-width: 720px) {
   .understand-grid,
   .grid-2,
@@ -1844,5 +3154,49 @@ select {
     font-size: 0.72rem;
     padding: 0.52rem 0.58rem;
     line-height: 1.2;
+  }
+  .intersection-sky {
+    height: auto;
+    min-height: 530px;
+  }
+  .intersection-career-orb {
+    width: 56px;
+    height: 56px;
+  }
+  .intersection-career-label {
+    max-width: 138px;
+    font-size: 0.77rem;
+  }
+  .intersection-interest-label {
+    max-width: 108px;
+    font-size: 0.69rem;
+  }
+  .intersection-detail-reveal {
+    padding: 1.1rem 1.15rem;
+  }
+  .exp-design-grid,
+  .exp-resource-grid,
+  .exp-human-grid,
+  .pathway-split-cols,
+  .pathway-compare-selectors {
+    grid-template-columns: 1fr;
+  }
+  .exp-resource-visual {
+    position: static;
+  }
+  .exp-blueprint-node {
+    min-width: 78px;
+    max-width: 108px;
+    padding: 0.28rem 0.4rem;
+  }
+  .pathway-orbit-track {
+    display: none;
+  }
+  .pathway-node-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem 0.5rem;
+  }
+  .pathway-swap-btn {
+    justify-self: start;
   }
 }

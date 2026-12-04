@@ -52,7 +52,8 @@ export function StarfieldShell({
 }: StarfieldShellProps) {
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const isArrival = currentStage === "arrival";
-  const isConstellation = currentStage === "constellation";
+  const isWideSky =
+    currentStage === "constellation" || currentStage === "intersection";
 
   return (
     <div className="polaris-shell">
@@ -168,7 +169,7 @@ export function StarfieldShell({
       )}
 
       <main
-        className={`stage-container${isArrival ? " is-arrival" : ""}${isConstellation ? " is-constellation" : ""}`}
+        className={`stage-container${isArrival ? " is-arrival" : ""}${isWideSky ? " is-constellation" : ""}`}
       >
         <div
           key={currentStage}

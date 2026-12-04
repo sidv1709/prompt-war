@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { StageArrival } from "./components/StageArrival";
 import { StageConstellation } from "./components/StageConstellation";
 import { StageExperience } from "./components/StageExperience";
@@ -54,6 +54,10 @@ export function App() {
   const [fallbackReasons, setFallbackReasons] = useState<
     Partial<Record<string, string>>
   >({});
+
+  const latestJourneyRef = useRef(journey);
+  latestJourneyRef.current = journey;
+  const activeTopicHintRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     if (!isDemoMode && journey.highestStageIndex > 0) {
@@ -174,11 +178,19 @@ export function App() {
     type: ExperienceType,
     topicHint?: string
   ) => {
+    const resolvedTopic = topicHint?.trim() || activeTopicHintRef.current;
+    if (topicHint?.trim()) {
+      activeTopicHintRef.current = topicHint.trim();
+    }
     navigateToStage("experience");
     setLoadingStage("experience");
     setStageError(null);
     try {
-      const res = await fetchExperienceScenario(stateSnapshot, type, topicHint);
+      const res = await fetchExperienceScenario(
+        stateSnapshot,
+        type,
+        resolvedTopic
+      );
       setFallbackReasons((prev) => ({
         ...prev,
         experience: res.fallbackReason,
@@ -408,27 +420,38 @@ export function App() {
     if (stage === "intersection" && journey.intersections.length === 0) {
       void loadIntersections(journey);
     } else if (stage === "experience" && !journey.currentExperience) {
-      const firstInt = journey.intersections[0];
+      const selectedInt =
+        journey.intersections.find(
+          (i) => i.id === journey.selectedIntersectionId
+        ) ?? journey.intersections[0];
       void loadExperience(
         journey,
-        firstInt?.suggestedExperienceType ?? "design-planning",
-        firstInt?.suggestedExperienceTopic
+        selectedInt?.suggestedExperienceType ?? "design-planning",
+        selectedInt?.suggestedExperienceTopic ?? journey.preferredDirectionTitle
       );
     } else if (stage === "reflection" && !journey.reflection) {
-      void loadReflection(journey);
+      void loadReflection(latestJourneyRef.current);
     } else if (stage === "trajectory" && !journey.roadmap) {
-      void loadRoadmap(journey);
+      void loadRoadmap(latestJourneyRef.current);
     }
   };
 
   const handleSubmitExperienceFeedback = (feedback: ExperienceFeedback) => {
+    const filtered = latestJourneyRef.current.experiencesCompleted.filter(
+      (item) => item.experienceId !== feedback.experienceId
+    );
+    const nextState: PolarisJourneyState = {
+      ...latestJourneyRef.current,
+      experiencesCompleted: [...filtered, feedback],
+    };
+    latestJourneyRef.current = nextState;
     setJourney((prev) => {
-      const filtered = prev.experiencesCompleted.filter(
+      const prevFiltered = prev.experiencesCompleted.filter(
         (item) => item.experienceId !== feedback.experienceId
       );
       return {
         ...prev,
-        experiencesCompleted: [...filtered, feedback],
+        experiencesCompleted: [...prevFiltered, feedback],
       };
     });
   };
@@ -531,15 +554,24 @@ export function App() {
             setJourney((prev) => ({ ...prev, selectedIntersectionId: id }))
           }
           onLaunchExperience={(item: CareerIntersection) => {
+            const snapshot = {
+              ...latestJourneyRef.current,
+              selectedIntersectionId: item.id,
+            };
+            latestJourneyRef.current = snapshot;
+            setJourney((prev) => ({
+              ...prev,
+              selectedIntersectionId: item.id,
+            }));
             void loadExperience(
-              journey,
+              snapshot,
               item.suggestedExperienceType,
-              item.suggestedExperienceTopic
+              item.suggestedExperienceTopic || item.fieldName
             );
           }}
           onRegenerate={() => void loadIntersections(journey)}
           onBack={() => navigateToStage("constellation")}
-          onSkipToReflection={() => void loadReflection(journey)}
+          onSkipToReflection={() => void loadReflection(latestJourneyRef.current)}
         />
       )}
 
@@ -554,18 +586,24 @@ export function App() {
             journey.experiencesCompleted.filter((e) => e.completed).length
           }
           onSwitchType={(type) => {
-            const activeInt = journey.intersections.find(
-              (i) => i.id === journey.selectedIntersectionId
-            );
+            const current = latestJourneyRef.current;
+            const activeInt =
+              current.intersections.find(
+                (i) => i.id === current.selectedIntersectionId
+              ) ?? current.intersections[0];
             void loadExperience(
-              journey,
+              current,
               type,
-              activeInt?.suggestedExperienceTopic
+              activeTopicHintRef.current ??
+                activeInt?.suggestedExperienceTopic ??
+                current.preferredDirectionTitle
             );
           }}
           onSubmitFeedback={handleSubmitExperienceFeedback}
           onBack={() => navigateToStage("intersection")}
-          onContinueToReflection={() => void loadReflection(journey)}
+          onContinueToReflection={() =>
+            void loadReflection(latestJourneyRef.current)
+          }
         />
       )}
 
@@ -589,9 +627,9 @@ export function App() {
             setJourney((prev) => ({ ...prev, preferredDirectionTitle: title }))
           }
           onTryExperience={(type, topicHint) =>
-            void loadExperience(journey, type, topicHint)
+            void loadExperience(latestJourneyRef.current, type, topicHint)
           }
-          onRegenerate={() => void loadReflection(journey)}
+          onRegenerate={() => void loadReflection(latestJourneyRef.current)}
           onBack={() => navigateToStage("experience")}
           onContinueToPathways={() => navigateToStage("pathways")}
         />
@@ -602,14 +640,22 @@ export function App() {
           preferredDirectionTitle={journey.preferredDirectionTitle}
           selectedPathwayId={journey.selectedPathwayId}
           comparedPathwayIds={journey.comparedPathwayIds}
-          onSelectPathway={(id) =>
-            setJourney((prev) => ({ ...prev, selectedPathwayId: id }))
-          }
-          onChangeCompared={(comparedPathwayIds) =>
-            setJourney((prev) => ({ ...prev, comparedPathwayIds }))
-          }
+          onSelectPathway={(id) => {
+            latestJourneyRef.current = {
+              ...latestJourneyRef.current,
+              selectedPathwayId: id,
+            };
+            setJourney((prev) => ({ ...prev, selectedPathwayId: id }));
+          }}
+          onChangeCompared={(comparedPathwayIds) => {
+            latestJourneyRef.current = {
+              ...latestJourneyRef.current,
+              comparedPathwayIds,
+            };
+            setJourney((prev) => ({ ...prev, comparedPathwayIds }));
+          }}
           onBack={() => navigateToStage("reflection")}
-          onBuildRoadmap={() => void loadRoadmap(journey)}
+          onBuildRoadmap={() => void loadRoadmap(latestJourneyRef.current)}
         />
       )}
 

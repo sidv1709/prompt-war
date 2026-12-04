@@ -141,3 +141,59 @@ export function condenseInterestLabel(rawText: string): string {
 
   return result || cleanPunctuation(initialWords.slice(0, 4).join(" "));
 }
+
+/**
+ * Produces a concise display label for career destination stars without
+ * ellipsis truncation. Short/medium names remain unchanged; longer compound
+ * names keep their primary core phrase, while the full name is shown on hover
+ * and in the revealed detail section.
+ */
+export function condenseCareerLabel(rawName: string): string {
+  const normalized = rawName.trim().replace(/\s+/g, " ");
+  if (!normalized) return "";
+
+  const words = normalized.split(" ");
+  if (words.length <= 4 && normalized.length <= 34) {
+    return cleanPunctuation(normalized);
+  }
+
+  let candidate = normalized
+    .replace(/\s*\([^)]*\)/g, "")
+    .split(/\s+[—–:]\s+/)[0]
+    .trim();
+
+  const ampIdx = candidate.indexOf(" & ");
+  if (ampIdx > 0) {
+    const left = candidate.slice(0, ampIdx).trim();
+    const leftWords = left.split(" ").filter(Boolean);
+    if (leftWords.length >= 2 && leftWords.length <= 4 && left.length <= 34) {
+      return cleanPunctuation(left);
+    }
+  }
+
+  let candidateWords = candidate.split(" ").filter(Boolean);
+  if (candidateWords.length > 4 || candidate.length > 34) {
+    const compacted = candidateWords.filter(
+      (w, idx) => idx === 0 || !FILLER_WORDS.has(w.toLowerCase())
+    );
+    if (compacted.length >= 2) {
+      candidateWords = compacted;
+    }
+  }
+
+  if (candidateWords.length > 4) {
+    candidateWords = candidateWords.slice(0, 4);
+  }
+  candidateWords = trimTrailingStopWords(candidateWords);
+
+  let result = cleanPunctuation(candidateWords.join(" "));
+  if (result.length > 34 && candidateWords.length > 2) {
+    candidateWords = trimTrailingStopWords(
+      candidateWords.slice(0, candidateWords.length - 1)
+    );
+    result = cleanPunctuation(candidateWords.join(" "));
+  }
+
+  return result || cleanPunctuation(words.slice(0, 3).join(" "));
+}
+

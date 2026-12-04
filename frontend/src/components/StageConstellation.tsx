@@ -174,6 +174,31 @@ export function StageConstellation({
   const [focusedOption, setFocusedOption] = useState<string | null>(null);
   const [inspectedOption, setInspectedOption] = useState<string | null>(null);
   const lastPointerTypeRef = useRef<string>("mouse");
+  const isKeyboardNavRef = useRef<boolean>(false);
+  const touchTooltipTimerRef = useRef<number | null>(null);
+
+  const clearTouchTimer = () => {
+    if (touchTooltipTimerRef.current !== null) {
+      window.clearTimeout(touchTooltipTimerRef.current);
+      touchTooltipTimerRef.current = null;
+    }
+  };
+
+  const dismissAllTooltips = () => {
+    clearTouchTimer();
+    setHoveredOption(null);
+    setFocusedOption(null);
+    setInspectedOption(null);
+  };
+
+  const showTemporaryTapTooltip = (option: string) => {
+    clearTouchTimer();
+    setInspectedOption(option);
+    touchTooltipTimerRef.current = window.setTimeout(() => {
+      setInspectedOption((prev) => (prev === option ? null : prev));
+      touchTooltipTimerRef.current = null;
+    }, 2800);
+  };
 
   useEffect(() => {
     const el = skyRef.current;
@@ -198,34 +223,56 @@ export function StageConstellation({
     return () => window.removeEventListener("resize", updateSize);
   }, []);
 
-  // Dismiss mobile/pinned tooltip on Escape or outside tap
+  // Track keyboard vs pointer modality so mouse clicks never trigger focus tooltips
   useEffect(() => {
-    if (!inspectedOption) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.key === "Tab" ||
+        e.key === "ArrowUp" ||
+        e.key === "ArrowDown" ||
+        e.key === "ArrowLeft" ||
+        e.key === "ArrowRight"
+      ) {
+        isKeyboardNavRef.current = true;
+      }
       if (e.key === "Escape") {
-        setInspectedOption(null);
+        dismissAllTooltips();
       }
     };
-    const handlePointerDown = (e: PointerEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (target && !target.closest(".constellation-node-wrap")) {
-        setInspectedOption(null);
-      }
+    const onPointerDown = () => {
+      isKeyboardNavRef.current = false;
     };
-    window.addEventListener("keydown", handleKeyDown);
-    window.addEventListener("pointerdown", handlePointerDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("pointerdown", onPointerDown, true);
     return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      window.removeEventListener("pointerdown", handlePointerDown);
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      clearTouchTimer();
     };
-  }, [inspectedOption]);
+  }, []);
+
+  // Dismiss any active tooltip when clicking/tapping outside a star
+  useEffect(() => {
+    if (!hoveredOption && !focusedOption && !inspectedOption) return;
+    const handleOutsidePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        !target ||
+        !target.closest(".constellation-node, .constellation-info-trigger")
+      ) {
+        dismissAllTooltips();
+      }
+    };
+    window.addEventListener("pointerdown", handleOutsidePointerDown, true);
+    return () => {
+      window.removeEventListener("pointerdown", handleOutsidePointerDown, true);
+    };
+  }, [hoveredOption, focusedOption, inspectedOption]);
 
   // Orchestrate fade-out -> celestial loader -> staggered emergence when fetching or switching rounds
   useEffect(() => {
     const reduced = prefersReducedMotion();
-    setHoveredOption(null);
-    setFocusedOption(null);
-    setInspectedOption(null);
+    dismissAllTooltips();
 
     if (loadingRound) {
       if (reduced) {
@@ -345,11 +392,23 @@ export function StageConstellation({
       setSparkPoint({ x: node.x, y: node.y, key: Date.now() });
     }
 
-    if (lastPointerTypeRef.current === "touch" && node.isCondensed) {
-      setInspectedOption((prev) =>
-        prev === node.fullText ? null : node.fullText
-      );
+    if (lastPointerTypeRef.current === "touch") {
+      if (node.isCondensed) {
+        if (inspectedOption === node.fullText) {
+          dismissAllTooltips();
+        } else {
+          setHoveredOption(null);
+          setFocusedOption(null);
+          showTemporaryTapTooltip(node.fullText);
+        }
+      } else {
+        dismissAllTooltips();
+      }
+      return;
     }
+
+    // Selecting a star with pointer or keyboard must never leave its tooltip visible
+    dismissAllTooltips();
   };
 
   const handleAddCustom = (e: React.FormEvent) => {
@@ -550,16 +609,6 @@ export function StageConstellation({
                       "--float-delay": `${node.floatDelay}s`,
                     } as React.CSSProperties
                   }
-                  onMouseEnter={() => {
-                    if (node.isCondensed) {
-                      setHoveredOption(node.fullText);
-                    }
-                  }}
-                  onMouseLeave={() => {
-                    if (hoveredOption === node.fullText) {
-                      setHoveredOption(null);
-                    }
-                  }}
                 >
                   <div
                     className={`constellation-node-reveal${isDissolving ? " is-dissolving" : ""}`}
@@ -578,15 +627,39 @@ export function StageConstellation({
                       onPointerDown={(e) => {
                         lastPointerTypeRef.current = e.pointerType || "mouse";
                       }}
-                      onFocus={() => {
-                        if (node.isCondensed) {
+                      onPointerEnter={(e) => {
+                        if (node.isCondensed && e.pointerType !== "touch") {
+                          setHoveredOption(node.fullText);
+                        }
+                      }}
+                      onPointerLeave={(e) => {
+                        if (e.pointerType !== "touch") {
+                          setHoveredOption((prev) =>
+                            prev === node.fullText ? null : prev
+                          );
+                        }
+                      }}
+                      onMouseLeave={() => {
+                        setHoveredOption((prev) =>
+                          prev === node.fullText ? null : prev
+                        );
+                      }}
+                      onFocus={(e) => {
+                        if (!node.isCondensed) return;
+                        let focusVisible = false;
+                        try {
+                          focusVisible = e.currentTarget.matches(":focus-visible");
+                        } catch {
+                          focusVisible = false;
+                        }
+                        if (isKeyboardNavRef.current || focusVisible) {
                           setFocusedOption(node.fullText);
                         }
                       }}
                       onBlur={() => {
-                        if (focusedOption === node.fullText) {
-                          setFocusedOption(null);
-                        }
+                        setFocusedOption((prev) =>
+                          prev === node.fullText ? null : prev
+                        );
                       }}
                       onClick={() => handleStarClick(node)}
                     >
@@ -607,20 +680,23 @@ export function StageConstellation({
                         aria-expanded={inspectedOption === node.fullText}
                         onClick={(e) => {
                           e.stopPropagation();
-                          setInspectedOption((prev) =>
-                            prev === node.fullText ? null : node.fullText
-                          );
+                          if (inspectedOption === node.fullText) {
+                            dismissAllTooltips();
+                          } else {
+                            showTemporaryTapTooltip(node.fullText);
+                          }
                         }}
                       >
                         i
                       </button>
                     )}
 
-                    {isTooltipOpen && (
+                    {node.isCondensed && (
                       <div
                         id={tooltipId}
                         role="tooltip"
-                        className={`constellation-tooltip ${verticalPos} ${horizontalPos}`}
+                        aria-hidden={!isTooltipOpen}
+                        className={`constellation-tooltip ${verticalPos} ${horizontalPos}${isTooltipOpen ? " is-open" : ""}`}
                       >
                         <span className="constellation-tooltip-hint">
                           Full spark
