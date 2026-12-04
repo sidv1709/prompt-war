@@ -62,6 +62,7 @@ export function createInitialJourneyState(): PolarisJourneyState {
     intersections: [],
     experiencesCompleted: [],
     comparedPathwayIds: ["science-pcm", "humanities"],
+    stale: {},
     updatedAt: new Date().toISOString(),
   };
 }
@@ -104,6 +105,7 @@ export function loadSavedJourney(): PolarisJourneyState | null {
         parsed.comparedPathwayIds.length === 2
           ? [parsed.comparedPathwayIds[0], parsed.comparedPathwayIds[1]]
           : base.comparedPathwayIds,
+      stale: parsed.stale && typeof parsed.stale === "object" ? parsed.stale : {},
     };
   } catch {
     return null;

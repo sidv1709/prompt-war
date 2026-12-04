@@ -123,20 +123,30 @@ export function App() {
         ...prev,
         [`round-${targetRound}`]: res.fallbackReason,
       }));
-      setJourney((prev) => ({
-        ...prev,
-        constellationRound: targetRound,
-        rounds: {
-          ...prev.rounds,
-          [targetRound]: {
-            ...prev.rounds[targetRound],
-            promptLabel: res.data.promptLabel,
-            options: res.data.options,
-            selected: [],
-            source: res.source,
+      setJourney((prev) => {
+        const preservedSelected = prev.rounds[targetRound].selected.filter((item) =>
+          res.data.options.includes(item)
+        );
+        const nextStale = {
+          ...(prev.stale ?? {}),
+          ...(targetRound === 2 ? { round2: false } : { round3: false }),
+        };
+        return {
+          ...prev,
+          constellationRound: targetRound,
+          stale: nextStale,
+          rounds: {
+            ...prev.rounds,
+            [targetRound]: {
+              ...prev.rounds[targetRound],
+              promptLabel: res.data.promptLabel,
+              options: res.data.options,
+              selected: preservedSelected,
+              source: res.source,
+            },
           },
-        },
-      }));
+        };
+      });
     } catch (err) {
       setStageError(
         err instanceof Error
@@ -161,6 +171,10 @@ export function App() {
         ...prev,
         intersections: res.data,
         intersectionsSource: res.source,
+        stale: {
+          ...(prev.stale ?? {}),
+          intersections: false,
+        },
       }));
     } catch (err) {
       setStageError(
@@ -221,13 +235,28 @@ export function App() {
         ...prev,
         reflection: res.fallbackReason,
       }));
-      setJourney((prev) => ({
-        ...prev,
-        reflection: res.data,
-        reflectionSource: res.source,
-        preferredDirectionTitle:
-          prev.preferredDirectionTitle ?? res.data.directions[0]?.title,
-      }));
+      setJourney((prev) => {
+        const directionStillExists =
+          prev.preferredDirectionTitle &&
+          res.data.directions.some((d) => d.title === prev.preferredDirectionTitle);
+        const nextPreferred = directionStillExists
+          ? prev.preferredDirectionTitle
+          : res.data.directions[0]?.title;
+        return {
+          ...prev,
+          reflection: res.data,
+          reflectionSource: res.source,
+          preferredDirectionTitle: nextPreferred,
+          stale: {
+            ...(prev.stale ?? {}),
+            reflection: false,
+            roadmap:
+              prev.roadmap && nextPreferred !== prev.roadmap.directionTitle
+                ? true
+                : prev.stale?.roadmap,
+          },
+        };
+      });
     } catch (err) {
       setStageError(
         err instanceof Error
@@ -270,6 +299,10 @@ export function App() {
         ...prev,
         roadmap: res.data,
         roadmapSource: res.source,
+        stale: {
+          ...(prev.stale ?? {}),
+          roadmap: false,
+        },
       }));
     } catch (err) {
       setStageError(
@@ -320,12 +353,28 @@ export function App() {
     setIsDemoMode(false);
     setStageError(null);
     setFallbackReasons({});
-    setJourney(createInitialJourneyState());
+    setHasPlayedArrivalIntro(false);
+    activeTopicHintRef.current = undefined;
+    const fresh = createInitialJourneyState();
+    latestJourneyRef.current = fresh;
+    setJourney(fresh);
   };
 
   const handleSelectStartingState = (startingState: StartingStateId) => {
     setJourney((prev) => ({ ...prev, startingState }));
   };
+
+  const computeNextStaleOnRoundEdit = (
+    prevStale: PolarisJourneyState["stale"],
+    round: 1 | 2 | 3
+  ): PolarisJourneyState["stale"] => ({
+    ...(prevStale ?? {}),
+    ...(round === 1 ? { round2: true, round3: true } : {}),
+    ...(round === 2 ? { round3: true } : {}),
+    intersections: true,
+    reflection: true,
+    roadmap: true,
+  });
 
   const handleToggleInterest = (round: 1 | 2 | 3, interest: string) => {
     setJourney((prev) => {
@@ -334,8 +383,9 @@ export function App() {
       const nextSelected = exists
         ? current.selected.filter((item) => item !== interest)
         : [...current.selected, interest];
-      return {
+      const next: PolarisJourneyState = {
         ...prev,
+        stale: computeNextStaleOnRoundEdit(prev.stale, round),
         rounds: {
           ...prev.rounds,
           [round]: {
@@ -344,6 +394,8 @@ export function App() {
           },
         },
       };
+      latestJourneyRef.current = next;
+      return next;
     });
   };
 
@@ -356,8 +408,9 @@ export function App() {
       const nextSelected = current.selected.includes(interest)
         ? current.selected
         : [...current.selected, interest];
-      return {
+      const next: PolarisJourneyState = {
         ...prev,
+        stale: computeNextStaleOnRoundEdit(prev.stale, round),
         rounds: {
           ...prev.rounds,
           [round]: {
@@ -367,6 +420,8 @@ export function App() {
           },
         },
       };
+      latestJourneyRef.current = next;
+      return next;
     });
   };
 
@@ -375,15 +430,17 @@ export function App() {
     action: UncertaintyAction
   ) => {
     const updated: PolarisJourneyState = {
-      ...journey,
+      ...latestJourneyRef.current,
+      stale: computeNextStaleOnRoundEdit(latestJourneyRef.current.stale, round),
       rounds: {
-        ...journey.rounds,
+        ...latestJourneyRef.current.rounds,
         [round]: {
-          ...journey.rounds[round],
+          ...latestJourneyRef.current.rounds[round],
           uncertaintyAction: action,
         },
       },
     };
+    latestJourneyRef.current = updated;
     setJourney(updated);
 
     if (round < 3) {
@@ -396,43 +453,70 @@ export function App() {
   };
 
   const handleConstellationNext = async () => {
-    const r = journey.constellationRound;
+    const current = latestJourneyRef.current;
+    const r = current.constellationRound;
     if (r < 3) {
       const nextRound = (r + 1) as 2 | 3;
-      if (journey.rounds[nextRound].options.length > 0 && !isDemoMode) {
-        setJourney((prev) => ({ ...prev, constellationRound: nextRound }));
-      } else if (isDemoMode) {
-        setJourney((prev) => ({ ...prev, constellationRound: nextRound }));
+      const needsRegen =
+        nextRound === 2
+          ? current.rounds[2].options.length === 0 || Boolean(current.stale?.round2)
+          : current.rounds[3].options.length === 0 || Boolean(current.stale?.round3);
+
+      if (needsRegen && (!isDemoMode || current.stale?.round2 || current.stale?.round3)) {
+        await loadRoundOptions(nextRound, current);
       } else {
-        await loadRoundOptions(nextRound, journey);
+        setJourney((prev) => ({ ...prev, constellationRound: nextRound }));
       }
       return;
     }
 
     navigateToStage("intersection");
-    if (journey.intersections.length === 0) {
-      await loadIntersections(journey);
+    if (current.intersections.length === 0 || current.stale?.intersections) {
+      await loadIntersections(current);
     }
   };
 
   const handleNavigate = (stage: JourneyStage) => {
+    const current = latestJourneyRef.current;
     navigateToStage(stage);
-    if (stage === "intersection" && journey.intersections.length === 0) {
-      void loadIntersections(journey);
-    } else if (stage === "experience" && !journey.currentExperience) {
+    if (
+      stage === "intersection" &&
+      (current.intersections.length === 0 || current.stale?.intersections)
+    ) {
+      void loadIntersections(current);
+    } else if (stage === "experience" && !current.currentExperience) {
       const selectedInt =
-        journey.intersections.find(
-          (i) => i.id === journey.selectedIntersectionId
-        ) ?? journey.intersections[0];
+        current.intersections.find(
+          (i) => i.id === current.selectedIntersectionId
+        ) ?? current.intersections[0];
       void loadExperience(
-        journey,
+        current,
         selectedInt?.suggestedExperienceType ?? "design-planning",
-        selectedInt?.suggestedExperienceTopic ?? journey.preferredDirectionTitle
+        selectedInt?.suggestedExperienceTopic ?? current.preferredDirectionTitle
       );
-    } else if (stage === "reflection" && !journey.reflection) {
-      void loadReflection(latestJourneyRef.current);
-    } else if (stage === "trajectory" && !journey.roadmap) {
-      void loadRoadmap(latestJourneyRef.current);
+    } else if (
+      stage === "reflection" &&
+      (!current.reflection || current.stale?.reflection)
+    ) {
+      void loadReflection(current);
+    } else if (
+      stage === "trajectory" &&
+      (!current.roadmap || current.stale?.roadmap)
+    ) {
+      void loadRoadmap(current);
+    }
+  };
+
+  const handleEditConstellation = () => {
+    navigateToStage("constellation");
+  };
+
+  const handleExploreAnotherDirection = () => {
+    const current = latestJourneyRef.current;
+    if (current.reflection || current.highestStageIndex >= 5) {
+      handleNavigate("reflection");
+    } else if (current.intersections.length > 0) {
+      handleNavigate("intersection");
     }
   };
 
@@ -440,9 +524,14 @@ export function App() {
     const filtered = latestJourneyRef.current.experiencesCompleted.filter(
       (item) => item.experienceId !== feedback.experienceId
     );
+    const shouldMarkReflectionStale = Boolean(latestJourneyRef.current.reflection);
     const nextState: PolarisJourneyState = {
       ...latestJourneyRef.current,
       experiencesCompleted: [...filtered, feedback],
+      stale: {
+        ...(latestJourneyRef.current.stale ?? {}),
+        ...(shouldMarkReflectionStale ? { reflection: true, roadmap: true } : {}),
+      },
     };
     latestJourneyRef.current = nextState;
     setJourney((prev) => {
@@ -452,6 +541,10 @@ export function App() {
       return {
         ...prev,
         experiencesCompleted: [...prevFiltered, feedback],
+        stale: {
+          ...(prev.stale ?? {}),
+          ...(prev.reflection ? { reflection: true, roadmap: true } : {}),
+        },
       };
     });
   };
@@ -475,14 +568,76 @@ export function App() {
     savedSnapshot && savedSnapshot.highestStageIndex > 0
   );
 
+  const hasRound1Progress =
+    journey.rounds[1].selected.length > 0 ||
+    Boolean(journey.rounds[1].uncertaintyAction);
+  const hasRound2Progress =
+    journey.rounds[2].selected.length > 0 ||
+    Boolean(journey.rounds[2].uncertaintyAction);
+  const hasRound3Progress =
+    journey.rounds[3].selected.length > 0 ||
+    Boolean(journey.rounds[3].uncertaintyAction);
+  const hasConstellationCompleted =
+    (hasRound1Progress && hasRound2Progress && hasRound3Progress) ||
+    journey.intersections.length > 0;
+
+  const unlockedStages: Partial<Record<JourneyStage, boolean>> = {
+    understand: journey.highestStageIndex >= 1 || Boolean(journey.startingState),
+    constellation:
+      journey.highestStageIndex >= 2 ||
+      Boolean(journey.startingState) ||
+      hasRound1Progress,
+    intersection:
+      journey.intersections.length > 0 ||
+      (hasConstellationCompleted && journey.highestStageIndex >= 3),
+    experience:
+      Boolean(journey.currentExperience) ||
+      journey.experiencesCompleted.length > 0 ||
+      (journey.intersections.length > 0 && journey.highestStageIndex >= 3),
+    reflection:
+      Boolean(journey.reflection) ||
+      (journey.intersections.length > 0 && journey.highestStageIndex >= 5),
+    pathways:
+      Boolean(journey.reflection) && journey.highestStageIndex >= 5,
+    trajectory:
+      Boolean(journey.roadmap) ||
+      (Boolean(journey.reflection) && journey.highestStageIndex >= 6),
+  };
+
+  const completedStages: Partial<Record<JourneyStage, boolean>> = {
+    understand: Boolean(journey.startingState) || journey.highestStageIndex > 1,
+    constellation: hasConstellationCompleted,
+    intersection: journey.intersections.length > 0 && !journey.stale?.intersections,
+    experience: journey.experiencesCompleted.some((e) => e.completed || e.skipped),
+    reflection: Boolean(journey.reflection) && !journey.stale?.reflection,
+    pathways: Boolean(journey.selectedPathwayId) && !journey.stale?.reflection,
+    trajectory: Boolean(journey.roadmap) && !journey.stale?.roadmap,
+  };
+
+  const staleStages: Partial<Record<JourneyStage, boolean>> = {
+    intersection: Boolean(journey.stale?.intersections && journey.intersections.length > 0),
+    reflection: Boolean(journey.stale?.reflection && journey.reflection),
+    pathways: Boolean(journey.stale?.reflection && journey.highestStageIndex >= 6),
+    trajectory: Boolean((journey.stale?.roadmap || journey.stale?.reflection) && journey.roadmap),
+  };
+
+  const canExploreAnotherDirection = Boolean(
+    journey.reflection || journey.intersections.length > 0
+  );
+
   return (
     <StarfieldShell
       currentStage={displayedStage}
-      highestStageIndex={journey.highestStageIndex}
+      unlockedStages={unlockedStages}
+      completedStages={completedStages}
+      staleStages={staleStages}
+      canExploreAnotherDirection={canExploreAnotherDirection}
       isDemoMode={isDemoMode}
       animateStarfieldIntro={!hasPlayedArrivalIntro}
       isTransitioning={isStageExiting}
       onNavigate={handleNavigate}
+      onEditConstellation={handleEditConstellation}
+      onExploreAnotherDirection={handleExploreAnotherDirection}
       onExitDemo={handleExitDemo}
       onResetJourney={handleResetJourney}
     >
@@ -623,9 +778,30 @@ export function App() {
           experiencesCompleted={journey.experiencesCompleted}
           loading={loadingStage === "reflection"}
           errorMessage={stageError}
-          onSelectDirection={(title) =>
-            setJourney((prev) => ({ ...prev, preferredDirectionTitle: title }))
-          }
+          onSelectDirection={(title) => {
+            const roadmapOutdated = Boolean(
+              latestJourneyRef.current.roadmap &&
+                title !== latestJourneyRef.current.roadmap.directionTitle
+            );
+            latestJourneyRef.current = {
+              ...latestJourneyRef.current,
+              preferredDirectionTitle: title,
+              stale: {
+                ...(latestJourneyRef.current.stale ?? {}),
+                roadmap: roadmapOutdated,
+              },
+            };
+            setJourney((prev) => ({
+              ...prev,
+              preferredDirectionTitle: title,
+              stale: {
+                ...(prev.stale ?? {}),
+                roadmap: Boolean(
+                  prev.roadmap && title !== prev.roadmap.directionTitle
+                ),
+              },
+            }));
+          }}
           onTryExperience={(type, topicHint) =>
             void loadExperience(latestJourneyRef.current, type, topicHint)
           }
@@ -636,27 +812,65 @@ export function App() {
       )}
 
       {displayedStage === "pathways" && (
-        <StagePathways
-          preferredDirectionTitle={journey.preferredDirectionTitle}
-          selectedPathwayId={journey.selectedPathwayId}
-          comparedPathwayIds={journey.comparedPathwayIds}
-          onSelectPathway={(id) => {
-            latestJourneyRef.current = {
-              ...latestJourneyRef.current,
-              selectedPathwayId: id,
-            };
-            setJourney((prev) => ({ ...prev, selectedPathwayId: id }));
-          }}
-          onChangeCompared={(comparedPathwayIds) => {
-            latestJourneyRef.current = {
-              ...latestJourneyRef.current,
-              comparedPathwayIds,
-            };
-            setJourney((prev) => ({ ...prev, comparedPathwayIds }));
-          }}
-          onBack={() => navigateToStage("reflection")}
-          onBuildRoadmap={() => void loadRoadmap(latestJourneyRef.current)}
-        />
+        <>
+          {journey.stale?.reflection && (
+            <div className="banner-notice" role="status">
+              <span>
+                Your curiosity constellation changed since your last reflection.
+              </span>
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => void loadReflection(latestJourneyRef.current)}
+              >
+                Refresh Reflection
+              </button>
+            </div>
+          )}
+          <StagePathways
+            preferredDirectionTitle={journey.preferredDirectionTitle}
+            selectedPathwayId={journey.selectedPathwayId}
+            comparedPathwayIds={journey.comparedPathwayIds}
+            onSelectPathway={(id) => {
+              const selectedObj = INDIAN_PATHWAYS.find((p) => p.id === id);
+              const roadmapOutdated = Boolean(
+                latestJourneyRef.current.roadmap &&
+                  selectedObj &&
+                  selectedObj.name !== latestJourneyRef.current.roadmap.pathwayName
+              );
+              latestJourneyRef.current = {
+                ...latestJourneyRef.current,
+                selectedPathwayId: id,
+                stale: {
+                  ...(latestJourneyRef.current.stale ?? {}),
+                  roadmap: roadmapOutdated || latestJourneyRef.current.stale?.roadmap,
+                },
+              };
+              setJourney((prev) => ({
+                ...prev,
+                selectedPathwayId: id,
+                stale: {
+                  ...(prev.stale ?? {}),
+                  roadmap:
+                    Boolean(
+                      prev.roadmap &&
+                        selectedObj &&
+                        selectedObj.name !== prev.roadmap.pathwayName
+                    ) || prev.stale?.roadmap,
+                },
+              }));
+            }}
+            onChangeCompared={(comparedPathwayIds) => {
+              latestJourneyRef.current = {
+                ...latestJourneyRef.current,
+                comparedPathwayIds,
+              };
+              setJourney((prev) => ({ ...prev, comparedPathwayIds }));
+            }}
+            onBack={() => navigateToStage("reflection")}
+            onBuildRoadmap={() => void loadRoadmap(latestJourneyRef.current)}
+          />
+        </>
       )}
 
       {displayedStage === "trajectory" && (
@@ -667,7 +881,8 @@ export function App() {
           loading={loadingStage === "trajectory"}
           errorMessage={stageError}
           onToggleTask={handleToggleRoadmapTask}
-          onReviseRoadmap={(note) => void loadRoadmap(journey, note)}
+          onReviseRoadmap={(note) => void loadRoadmap(latestJourneyRef.current, note)}
+          onExploreAnotherDirection={handleExploreAnotherDirection}
           onBack={() => navigateToStage("pathways")}
         />
       )}
