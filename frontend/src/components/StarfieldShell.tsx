@@ -171,6 +171,7 @@ export function StarfieldShell({
         className={`stage-container${isArrival ? " is-arrival" : ""}${isConstellation ? " is-constellation" : ""}`}
       >
         <div
+          key={currentStage}
           className={`stage-transition${isTransitioning ? " is-exiting" : ""}`}
         >
           {children}

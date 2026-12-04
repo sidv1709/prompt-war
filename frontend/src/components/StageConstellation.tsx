@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { DiscoveryRound, UncertaintyAction } from "../types/polaris";
+import { condenseInterestLabel } from "../utils/interestLabels";
 import { SourceNotice } from "./SourceNotice";
 
 interface StageConstellationProps {
@@ -31,12 +32,21 @@ const ROUND_THEMES: Record<1 | 2 | 3, string> = {
 };
 
 interface StarNode {
-  label: string;
+  fullText: string;
+  displayLabel: string;
+  isCondensed: boolean;
   x: number;
   y: number;
   diameter: number;
   floatDuration: number;
   floatDelay: number;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
+  );
 }
 
 function computeConstellationLayout(
@@ -48,39 +58,50 @@ function computeConstellationLayout(
   if (n === 0) return [];
 
   const compact = width < 640;
-  const baseMin = compact ? 78 : 96;
-  const baseMax = compact ? 102 : 132;
+  const baseMin = compact ? 86 : 102;
+  const baseMax = compact ? 132 : 154;
 
-  const nodes: StarNode[] = options.map((label, idx) => {
-    const lengthBoost = Math.min(20, Math.max(0, label.length - 10) * 0.72);
-    const tierOffset = (idx % 3) * (compact ? 7 : 12);
+  const nodes: StarNode[] = options.map((fullText, idx) => {
+    const displayLabel = condenseInterestLabel(fullText);
+    const longestWordLen = displayLabel
+      .split(/\s+/)
+      .reduce((max, word) => Math.max(max, word.length), 0);
+
+    const charFactor = Math.max(0, displayLabel.length - 8) * (compact ? 1.0 : 1.15);
+    const wordWidthFactor =
+      Math.max(0, longestWordLen - 7) * (compact ? 3.2 : 3.8);
     const diameter = Math.min(
       baseMax,
-      Math.round(baseMin + tierOffset + lengthBoost * 0.55)
+      Math.round(
+        Math.max(baseMin, baseMin + charFactor * 0.72 + wordWidthFactor * 0.68)
+      )
     );
 
     // Wide organic golden-angle distribution across open space
-    const seed = (label.charCodeAt(0) % 13) * 0.14;
+    const seed = (fullText.charCodeAt(0) % 13) * 0.14;
     const angle = idx * 2.39996 + 0.35 + seed;
     const radialFraction = Math.sqrt((idx + 0.6) / (n + 0.5));
     const rx = width * (compact ? 0.41 : 0.44) * radialFraction;
-    const ry = height * (compact ? 0.41 : 0.42) * radialFraction;
+    const ry = height * (compact ? 0.42 : 0.42) * radialFraction;
 
     return {
-      label,
+      fullText,
+      displayLabel,
+      isCondensed:
+        displayLabel.toLowerCase() !== fullText.trim().replace(/\s+/g, " ").toLowerCase(),
       x: width / 2 + Math.cos(angle) * rx,
       y: height / 2 + Math.sin(angle) * ry,
       diameter,
-      floatDuration: 7 + (idx % 4) * 1.15,
+      floatDuration: 7.2 + (idx % 4) * 1.15,
       floatDelay: (idx % 5) * 0.5,
     };
   });
 
-  const padEdge = compact ? 14 : 22;
-  const gap = compact ? 12 : 22;
+  const padEdge = compact ? 12 : 20;
+  const gap = compact ? 12 : 24;
 
-  // Deterministic collision-free relaxation so labels never overlap or clip
-  for (let iter = 0; iter < 110; iter++) {
+  // Deterministic collision-free relaxation so labels and circular nodes never overlap or clip
+  for (let iter = 0; iter < 150; iter++) {
     for (let i = 0; i < n; i++) {
       for (let j = i + 1; j < n; j++) {
         const a = nodes[i];
@@ -132,6 +153,7 @@ export function StageConstellation({
   onRetryRound,
 }: StageConstellationProps) {
   const skyRef = useRef<HTMLDivElement | null>(null);
+  const tooltipBaseId = useId();
   const [skySize, setSkySize] = useState({ width: 1120, height: 540 });
   const [customDraft, setCustomDraft] = useState("");
   const [sparkPoint, setSparkPoint] = useState<{
@@ -140,9 +162,18 @@ export function StageConstellation({
     key: number;
   } | null>(null);
 
-  const activeRound = rounds[currentRound];
-  const selectedList = activeRound.selected;
-  const selectedSet = useMemo(() => new Set(selectedList), [selectedList]);
+  // Smooth round transition & celestial loader choreography
+  const [renderedRound, setRenderedRound] = useState<1 | 2 | 3>(currentRound);
+  const [isDissolving, setIsDissolving] = useState(false);
+  const [showCelestialLoader, setShowCelestialLoader] = useState(loadingRound);
+  const [revealGen, setRevealGen] = useState(0);
+  const dissolveStartedAtRef = useRef<number>(0);
+
+  // Non-overlapping single-tooltip state
+  const [hoveredOption, setHoveredOption] = useState<string | null>(null);
+  const [focusedOption, setFocusedOption] = useState<string | null>(null);
+  const [inspectedOption, setInspectedOption] = useState<string | null>(null);
+  const lastPointerTypeRef = useRef<string>("mouse");
 
   useEffect(() => {
     const el = skyRef.current;
@@ -167,6 +198,103 @@ export function StageConstellation({
     return () => window.removeEventListener("resize", updateSize);
   }, []);
 
+  // Dismiss mobile/pinned tooltip on Escape or outside tap
+  useEffect(() => {
+    if (!inspectedOption) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setInspectedOption(null);
+      }
+    };
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target && !target.closest(".constellation-node-wrap")) {
+        setInspectedOption(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("pointerdown", handlePointerDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("pointerdown", handlePointerDown);
+    };
+  }, [inspectedOption]);
+
+  // Orchestrate fade-out -> celestial loader -> staggered emergence when fetching or switching rounds
+  useEffect(() => {
+    const reduced = prefersReducedMotion();
+    setHoveredOption(null);
+    setFocusedOption(null);
+    setInspectedOption(null);
+
+    if (loadingRound) {
+      if (reduced) {
+        setIsDissolving(false);
+        setShowCelestialLoader(true);
+        return;
+      }
+      dissolveStartedAtRef.current = Date.now();
+      setIsDissolving(true);
+      const loaderTimer = window.setTimeout(() => {
+        setShowCelestialLoader(true);
+      }, 180);
+      return () => window.clearTimeout(loaderTimer);
+    }
+
+    // API completed or user switched between cached rounds
+    if (reduced) {
+      setShowCelestialLoader(false);
+      setIsDissolving(false);
+      setRenderedRound(currentRound);
+      setRevealGen((g) => g + 1);
+      return;
+    }
+
+    if (showCelestialLoader) {
+      setShowCelestialLoader(false);
+      setIsDissolving(false);
+      setRenderedRound(currentRound);
+      setRevealGen((g) => g + 1);
+      return;
+    }
+
+    if (currentRound !== renderedRound) {
+      setIsDissolving(true);
+      const elapsed =
+        dissolveStartedAtRef.current > 0
+          ? Date.now() - dissolveStartedAtRef.current
+          : 0;
+      const waitMs = Math.max(0, 220 - elapsed);
+      const swapTimer = window.setTimeout(() => {
+        dissolveStartedAtRef.current = 0;
+        setRenderedRound(currentRound);
+        setIsDissolving(false);
+        setRevealGen((g) => g + 1);
+      }, waitMs);
+      return () => window.clearTimeout(swapTimer);
+    }
+
+    // Same round finished loading (e.g. quick retry)
+    if (isDissolving) {
+      setIsDissolving(false);
+      setRevealGen((g) => g + 1);
+    }
+  }, [loadingRound, currentRound, renderedRound, showCelestialLoader, isDissolving]);
+
+  const activeRound = rounds[renderedRound];
+  const headerRound = rounds[currentRound];
+  const selectedList = activeRound.selected;
+  const selectedSet = useMemo(() => new Set(selectedList), [selectedList]);
+
+  const isCompactWidth = skySize.width < 640;
+  const adaptiveMinHeight = useMemo(() => {
+    const count = activeRound.options.length;
+    if (isCompactWidth) {
+      return count > 11 ? 620 : 500;
+    }
+    return count > 12 ? 530 : undefined;
+  }, [activeRound.options.length, isCompactWidth]);
+
   const nodes = useMemo(
     () =>
       computeConstellationLayout(
@@ -178,7 +306,7 @@ export function StageConstellation({
   );
 
   const nodeMap = useMemo(
-    () => new Map(nodes.map((node) => [node.label, node])),
+    () => new Map(nodes.map((node) => [node.fullText, node])),
     [nodes]
   );
 
@@ -195,7 +323,7 @@ export function StageConstellation({
       const to = nodeMap.get(selectedList[i + 1]);
       if (from && to) {
         pairs.push({
-          id: `${from.label}__${to.label}`,
+          id: `${renderedRound}-${from.fullText}__${to.fullText}`,
           x1: from.x,
           y1: from.y,
           x2: to.x,
@@ -204,13 +332,23 @@ export function StageConstellation({
       }
     }
     return pairs;
-  }, [selectedList, nodeMap]);
+  }, [selectedList, nodeMap, renderedRound]);
 
-  const handleStarClick = (option: string, node: StarNode) => {
-    const willSelect = !selectedSet.has(option);
-    onToggleInterest(currentRound, option);
+  const activeTooltipOption = hoveredOption ?? focusedOption ?? inspectedOption;
+
+  const handleStarClick = (node: StarNode) => {
+    if (isDissolving || showCelestialLoader) return;
+    const willSelect = !selectedSet.has(node.fullText);
+    onToggleInterest(renderedRound, node.fullText);
+
     if (willSelect && selectedList.length >= 1) {
       setSparkPoint({ x: node.x, y: node.y, key: Date.now() });
+    }
+
+    if (lastPointerTypeRef.current === "touch" && node.isCondensed) {
+      setInspectedOption((prev) =>
+        prev === node.fullText ? null : node.fullText
+      );
     }
   };
 
@@ -218,20 +356,20 @@ export function StageConstellation({
     e.preventDefault();
     const cleaned = customDraft.trim().slice(0, 60);
     if (!cleaned) return;
-    onAddCustomInterest(currentRound, cleaned);
+    onAddCustomInterest(renderedRound, cleaned);
     setCustomDraft("");
   };
 
   const canAdvance =
-    activeRound.selected.length > 0 || Boolean(activeRound.uncertaintyAction);
+    headerRound.selected.length > 0 || Boolean(headerRound.uncertaintyAction);
 
   return (
     <section className="stage-enter">
       <div className="constellation-chrome">
-        <div className="section-heading-row">
+        <div className="section-heading-row stagger-1">
           <div>
             <p className="eyebrow">{ROUND_THEMES[currentRound]}</p>
-            <h1 className="section-title">{activeRound.promptLabel}</h1>
+            <h1 className="section-title">{headerRound.promptLabel}</h1>
           </div>
 
           <div
@@ -267,10 +405,12 @@ export function StageConstellation({
           </div>
         </div>
 
-        <SourceNotice source={activeRound.source} reason={fallbackReason} />
+        <div className="stagger-2">
+          <SourceNotice source={headerRound.source} reason={fallbackReason} />
+        </div>
 
         {errorMessage && (
-          <div className="banner-notice" role="alert">
+          <div className="banner-notice stagger-2" role="alert">
             <span>{errorMessage}</span>
             <button
               type="button"
@@ -283,16 +423,37 @@ export function StageConstellation({
         )}
       </div>
 
-      <div ref={skyRef} className="constellation-sky">
-        {loadingRound ? (
-          <div className="loading-box" style={{ height: "100%" }} aria-live="polite">
-            <div className="spinner" aria-hidden="true" />
+      <div
+        ref={skyRef}
+        className="constellation-sky stagger-3"
+        style={
+          adaptiveMinHeight ? { minHeight: `${adaptiveMinHeight}px` } : undefined
+        }
+      >
+        {showCelestialLoader ? (
+          <div className="celestial-loader-overlay" aria-live="polite">
+            <div className="celestial-loader" aria-hidden="true">
+              <span className="celestial-loader-ring-outer" />
+              <span className="celestial-loader-ring" />
+              <svg
+                className="celestial-loader-star"
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+              >
+                <path
+                  d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
+                  fill="#BCA4F5"
+                />
+              </svg>
+            </div>
             <span>Shaping your next constellation...</span>
           </div>
         ) : (
           <>
             <svg
-              className="constellation-svg"
+              className={`constellation-svg${isDissolving ? " is-dissolving" : ""}`}
               viewBox={`0 0 ${skySize.width} ${skySize.height}`}
               aria-hidden="true"
             >
@@ -361,12 +522,24 @@ export function StageConstellation({
               )}
             </svg>
 
-            {nodes.map((node) => {
-              const isSelected = selectedSet.has(node.label);
+            {nodes.map((node, idx) => {
+              const isSelected = selectedSet.has(node.fullText);
+              const isTooltipOpen =
+                node.isCondensed && activeTooltipOption === node.fullText;
+              const tooltipId = `${tooltipBaseId}-${idx}`;
+              const verticalPos = node.y < 120 ? "is-below" : "is-above";
+              const horizontalPos =
+                node.x < 145
+                  ? "align-left"
+                  : node.x > skySize.width - 145
+                    ? "align-right"
+                    : "align-center";
+              const revealDelay = Math.min(idx * 38, 460);
+
               return (
                 <div
-                  key={node.label}
-                  className={`constellation-node-wrap${isSelected ? " is-selected" : ""}`}
+                  key={`${revealGen}-${node.fullText}`}
+                  className={`constellation-node-wrap${isSelected ? " is-selected" : ""}${isTooltipOpen ? " is-tooltip-open" : ""}`}
                   style={
                     {
                       left: `${node.x}px`,
@@ -377,18 +550,85 @@ export function StageConstellation({
                       "--float-delay": `${node.floatDelay}s`,
                     } as React.CSSProperties
                   }
+                  onMouseEnter={() => {
+                    if (node.isCondensed) {
+                      setHoveredOption(node.fullText);
+                    }
+                  }}
+                  onMouseLeave={() => {
+                    if (hoveredOption === node.fullText) {
+                      setHoveredOption(null);
+                    }
+                  }}
                 >
-                  <button
-                    type="button"
-                    aria-pressed={isSelected}
-                    className={`constellation-node${isSelected ? " is-selected" : ""}`}
-                    onClick={() => handleStarClick(node.label, node)}
+                  <div
+                    className={`constellation-node-reveal${isDissolving ? " is-dissolving" : ""}`}
+                    style={
+                      {
+                        "--reveal-delay": `${revealDelay}ms`,
+                      } as React.CSSProperties
+                    }
                   >
-                    <span className="constellation-star-core" aria-hidden="true" />
-                    <span className="constellation-node-label">
-                      {node.label}
-                    </span>
-                  </button>
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
+                      aria-label={node.fullText}
+                      aria-describedby={isTooltipOpen ? tooltipId : undefined}
+                      className={`constellation-node${isSelected ? " is-selected" : ""}`}
+                      onPointerDown={(e) => {
+                        lastPointerTypeRef.current = e.pointerType || "mouse";
+                      }}
+                      onFocus={() => {
+                        if (node.isCondensed) {
+                          setFocusedOption(node.fullText);
+                        }
+                      }}
+                      onBlur={() => {
+                        if (focusedOption === node.fullText) {
+                          setFocusedOption(null);
+                        }
+                      }}
+                      onClick={() => handleStarClick(node)}
+                    >
+                      <span
+                        className="constellation-star-core"
+                        aria-hidden="true"
+                      />
+                      <span className="constellation-node-label">
+                        {node.displayLabel}
+                      </span>
+                    </button>
+
+                    {node.isCondensed && (
+                      <button
+                        type="button"
+                        className={`constellation-info-trigger${inspectedOption === node.fullText ? " is-open" : ""}`}
+                        aria-label={`View full spark description: ${node.fullText}`}
+                        aria-expanded={inspectedOption === node.fullText}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setInspectedOption((prev) =>
+                            prev === node.fullText ? null : node.fullText
+                          );
+                        }}
+                      >
+                        i
+                      </button>
+                    )}
+
+                    {isTooltipOpen && (
+                      <div
+                        id={tooltipId}
+                        role="tooltip"
+                        className={`constellation-tooltip ${verticalPos} ${horizontalPos}`}
+                      >
+                        <span className="constellation-tooltip-hint">
+                          Full spark
+                        </span>
+                        {node.fullText}
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -396,7 +636,7 @@ export function StageConstellation({
         )}
       </div>
 
-      <div className="constellation-chrome">
+      <div className="constellation-chrome stagger-4">
         <div
           style={{
             display: "flex",
@@ -416,7 +656,7 @@ export function StageConstellation({
             }}
           >
             {UNCERTAINTY_BUTTONS.map((btn) => {
-              const active = activeRound.uncertaintyAction === btn.id;
+              const active = headerRound.uncertaintyAction === btn.id;
               return (
                 <button
                   key={btn.id}
@@ -468,7 +708,7 @@ export function StageConstellation({
           </button>
           <div style={{ display: "flex", alignItems: "center", gap: "1rem" }}>
             <span className="text-muted tabular-nums" style={{ fontSize: "0.82rem" }}>
-              {activeRound.selected.length} connected
+              {headerRound.selected.length} connected
             </span>
             <button
               type="button"

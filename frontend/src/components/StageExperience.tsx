@@ -1069,7 +1069,7 @@ export function StageExperience({
 
   return (
     <section className="stage-enter">
-      <div className="section-heading-row">
+      <div className="section-heading-row stagger-1">
         <div>
           <p className="eyebrow">
             Step 4 · {activeStudio ? activeStudio.studioName : "Play Before Deciding"}
@@ -1078,13 +1078,17 @@ export function StageExperience({
             {scenario ? scenario.title : "Try a hands-on career simulation"}
           </h1>
         </div>
-        <span className="text-muted tabular-nums" style={{ fontSize: "0.86rem" }}>
+        <span
+          key={completedCount}
+          className={`text-muted tabular-nums${completedCount > 0 ? " completion-confirm" : ""}`}
+          style={{ fontSize: "0.86rem" }}
+        >
           Explored: {completedCount}
         </span>
       </div>
 
       <div
-        className="segmented-bar"
+        className="segmented-bar stagger-2"
         role="group"
         aria-label="Experience mode"
         style={{ marginBottom: "1rem" }}
@@ -1102,10 +1106,12 @@ export function StageExperience({
         ))}
       </div>
 
-      <SourceNotice source={source} reason={fallbackReason} />
+      <div className="stagger-2">
+        <SourceNotice source={source} reason={fallbackReason} />
+      </div>
 
       {errorMessage && (
-        <div className="banner-notice" role="alert">
+        <div className="banner-notice stagger-2" role="alert">
           <span>{errorMessage}</span>
           <button
             type="button"
@@ -1120,12 +1126,27 @@ export function StageExperience({
       )}
 
       {loading || !scenario ? (
-        <div className="celestial-panel loading-box" aria-live="polite">
-          <div className="spinner" aria-hidden="true" />
+        <div className="celestial-panel loading-box stagger-3" aria-live="polite">
+          <div className="celestial-loader" aria-hidden="true">
+            <span className="celestial-loader-ring-outer" />
+            <span className="celestial-loader-ring" />
+            <svg
+              className="celestial-loader-star"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+            >
+              <path
+                d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
+                fill="#BCA4F5"
+              />
+            </svg>
+          </div>
           <span>Opening your interactive sandbox...</span>
         </div>
       ) : simulationOutcome ? (
-        <div className="celestial-panel is-elevated">
+        <div className="celestial-panel is-elevated stage-enter">
           <p className="eyebrow">
             {simulationOutcome.skipped ? "Skipped" : "Quick Reflection"}
           </p>
@@ -1239,8 +1260,11 @@ export function StageExperience({
                 Save Reaction
               </button>
             ) : (
-              <span style={{ color: "var(--accent-secondary)", fontSize: "0.9rem" }}>
-                Saved to your reflection map.
+              <span
+                className="completion-confirm"
+                style={{ color: "var(--accent-secondary)", fontSize: "0.9rem" }}
+              >
+                ✓ Saved to your reflection map.
               </span>
             )}
             <div style={{ display: "flex", gap: "0.75rem", flexWrap: "wrap" }}>
@@ -1278,7 +1302,7 @@ export function StageExperience({
           </div>
         </div>
       ) : (
-        <div className="celestial-panel">
+        <div className="celestial-panel stagger-3">
           <div className="meta-line" style={{ marginBottom: "0.4rem" }}>
             <span style={{ color: "var(--accent-secondary)" }}>
               {scenario.subtitle}
@@ -1303,7 +1327,7 @@ export function StageExperience({
         </div>
       )}
 
-      <div className="stage-footer">
+      <div className="stage-footer stagger-4">
         <button type="button" className="btn-ghost" onClick={onBack}>
           Back to Intersections
         </button>

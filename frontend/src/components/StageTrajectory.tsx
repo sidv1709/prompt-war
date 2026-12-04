@@ -48,7 +48,7 @@ export function StageTrajectory({
 
   return (
     <section className="stage-enter">
-      <div className="section-heading-row">
+      <div className="section-heading-row stagger-1">
         <div>
           <p className="eyebrow">Step 7 · Trajectory &amp; 7-Day Plan</p>
           <h1 className="section-title">
@@ -63,16 +63,22 @@ export function StageTrajectory({
           )}
         </div>
         {roadmap && (
-          <span className="text-muted tabular-nums" style={{ fontSize: "0.9rem" }}>
+          <span
+            key={completedCount}
+            className={`text-muted tabular-nums${completedCount > 0 ? " completion-confirm" : ""}`}
+            style={{ fontSize: "0.9rem" }}
+          >
             {completedCount} of {totalTasks} steps checked
           </span>
         )}
       </div>
 
-      <SourceNotice source={source} reason={fallbackReason} />
+      <div className="stagger-2">
+        <SourceNotice source={source} reason={fallbackReason} />
+      </div>
 
       {errorMessage && (
-        <div className="banner-notice" role="alert">
+        <div className="banner-notice stagger-2" role="alert">
           <span>{errorMessage}</span>
           <button
             type="button"
@@ -85,21 +91,36 @@ export function StageTrajectory({
       )}
 
       {loading || !roadmap ? (
-        <div className="celestial-panel loading-box" aria-live="polite">
-          <div className="spinner" aria-hidden="true" />
+        <div className="celestial-panel loading-box stagger-3" aria-live="polite">
+          <div className="celestial-loader" aria-hidden="true">
+            <span className="celestial-loader-ring-outer" />
+            <span className="celestial-loader-ring" />
+            <svg
+              className="celestial-loader-star"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+            >
+              <path
+                d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
+                fill="#BCA4F5"
+              />
+            </svg>
+          </div>
           <span>Charting your milestones and 7-day plan...</span>
         </div>
       ) : (
         <>
           {roadmap.changeSummary && (
-            <div className="banner-notice" role="status">
+            <div className="banner-notice stagger-2" role="status">
               <span>
                 <strong>Trajectory updated:</strong> {roadmap.changeSummary}
               </span>
             </div>
           )}
 
-          <div className="celestial-panel" style={{ marginBottom: "1.5rem" }}>
+          <div className="celestial-panel stagger-2" style={{ marginBottom: "1.5rem" }}>
             <h2
               style={{
                 margin: "0 0 1.05rem",
@@ -118,7 +139,12 @@ export function StageTrajectory({
                 return (
                   <article
                     key={stage.phase}
-                    className={`orbital-milestone${isFirst ? " is-first" : ""}`}
+                    className={`orbital-milestone milestone-reveal${isFirst ? " is-first" : ""}`}
+                    style={
+                      {
+                        "--item-delay": `${idx * 70}ms`,
+                      } as React.CSSProperties
+                    }
                   >
                     <span className="orbital-milestone-dot" aria-hidden="true" />
                     <div
@@ -166,25 +192,30 @@ export function StageTrajectory({
                       </button>
                     </div>
 
-                    {open && (
-                      <div style={{ marginTop: "0.65rem" }}>
-                        <p style={{ margin: "0 0 0.6rem" }}>
-                          {stage.description}
-                        </p>
-                        <ul className="clean-list">
-                          {stage.highlights.map((hl) => (
-                            <li key={hl}>{hl}</li>
-                          ))}
-                        </ul>
+                    <div
+                      className={`accordion-panel${open ? " is-open" : ""}`}
+                      aria-hidden={!open}
+                    >
+                      <div className="accordion-panel-inner">
+                        <div style={{ marginTop: "0.65rem" }}>
+                          <p style={{ margin: "0 0 0.6rem" }}>
+                            {stage.description}
+                          </p>
+                          <ul className="clean-list">
+                            {stage.highlights.map((hl) => (
+                              <li key={hl}>{hl}</li>
+                            ))}
+                          </ul>
+                        </div>
                       </div>
-                    )}
+                    </div>
                   </article>
                 );
               })}
             </div>
           </div>
 
-          <div className="celestial-panel" style={{ marginBottom: "1.5rem" }}>
+          <div className="celestial-panel stagger-3" style={{ marginBottom: "1.5rem" }}>
             <h2
               style={{
                 margin: "0 0 0.3rem",
@@ -203,12 +234,17 @@ export function StageTrajectory({
               if you revise the plan below.
             </p>
             <div style={{ display: "grid", gap: "0.75rem" }}>
-              {roadmap.weeklyPlan.map((task) => {
+              {roadmap.weeklyPlan.map((task, idx) => {
                 const isNext = !task.completed && task.id === firstUncompletedId;
                 return (
                   <label
                     key={task.id}
-                    className={`checklist-row${task.completed ? " is-done" : ""}${isNext ? " is-next" : ""}`}
+                    className={`checklist-row milestone-reveal${task.completed ? " is-done" : ""}${isNext ? " is-next" : ""}`}
+                    style={
+                      {
+                        "--item-delay": `${idx * 45}ms`,
+                      } as React.CSSProperties
+                    }
                   >
                     <input
                       type="checkbox"
@@ -221,17 +257,18 @@ export function StageTrajectory({
                         <strong>{task.dayLabel}</strong>
                         <span aria-hidden="true">·</span>
                         <span
+                          className={task.completed ? "completion-confirm" : undefined}
                           style={{
                             color: isNext
                               ? "var(--accent-primary)"
                               : task.completed
                                 ? "var(--accent-secondary)"
                                 : "var(--text-secondary)",
-                            fontWeight: isNext ? 600 : 400,
+                            fontWeight: isNext || task.completed ? 600 : 400,
                           }}
                         >
                           {task.completed
-                            ? "Done"
+                            ? "✓ Done"
                             : isNext
                               ? "Next step"
                               : "Upcoming"}
@@ -254,7 +291,7 @@ export function StageTrajectory({
             </div>
           </div>
 
-          <div className="celestial-panel">
+          <div className="celestial-panel stagger-4">
             <h2
               style={{
                 margin: "0 0 0.35rem",
@@ -310,7 +347,7 @@ export function StageTrajectory({
         </>
       )}
 
-      <div className="stage-footer">
+      <div className="stage-footer stagger-4">
         <button type="button" className="btn-ghost" onClick={onBack}>
           Back to Pathways
         </button>

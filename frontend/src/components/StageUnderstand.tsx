@@ -69,14 +69,16 @@ export function StageUnderstand({
 
   return (
     <section className="understand-shell stage-enter">
-      <p className="eyebrow">Step 1 · Starting Point</p>
-      <h1 className="section-title">Where are you right now?</h1>
-      <p className="lead-copy" style={{ marginBottom: "1.4rem" }}>
-        Pick whichever feels closest today. Nothing here locks you into a
-        stream.
-      </p>
+      <div className="stagger-1">
+        <p className="eyebrow">Step 1 · Starting Point</p>
+        <h1 className="section-title">Where are you right now?</h1>
+        <p className="lead-copy" style={{ marginBottom: "1.4rem" }}>
+          Pick whichever feels closest today. Nothing here locks you into a
+          stream.
+        </p>
+      </div>
 
-      <div className="understand-grid">
+      <div className="understand-grid stagger-2">
         {STARTING_OPTIONS.map((item, idx) => {
           const isSelected = startingState === item.id;
           const isWide = idx === STARTING_OPTIONS.length - 1;
@@ -134,7 +136,7 @@ export function StageUnderstand({
         </div>
       )}
 
-      <div className="stage-footer">
+      <div className="stage-footer stagger-3">
         <button type="button" className="btn-ghost" onClick={onBack}>
           Back
         </button>

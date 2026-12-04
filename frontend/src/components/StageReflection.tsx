@@ -107,7 +107,7 @@ export function StageReflection({
 
   return (
     <section className="stage-enter">
-      <div className="section-heading-row">
+      <div className="section-heading-row stagger-1">
         <div>
           <p className="eyebrow">Step 5 · Personal Constellation</p>
           <h1 className="section-title">
@@ -124,10 +124,12 @@ export function StageReflection({
         </button>
       </div>
 
-      <SourceNotice source={source} reason={fallbackReason} />
+      <div className="stagger-2">
+        <SourceNotice source={source} reason={fallbackReason} />
+      </div>
 
       {errorMessage && (
-        <div className="banner-notice" role="alert">
+        <div className="banner-notice stagger-2" role="alert">
           <span>{errorMessage}</span>
           <button
             type="button"
@@ -140,13 +142,28 @@ export function StageReflection({
       )}
 
       {loading || !reflection ? (
-        <div className="celestial-panel loading-box" aria-live="polite">
-          <div className="spinner" aria-hidden="true" />
+        <div className="celestial-panel loading-box stagger-3" aria-live="polite">
+          <div className="celestial-loader" aria-hidden="true">
+            <span className="celestial-loader-ring-outer" />
+            <span className="celestial-loader-ring" />
+            <svg
+              className="celestial-loader-star"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+            >
+              <path
+                d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
+                fill="#BCA4F5"
+              />
+            </svg>
+          </div>
           <span>Mapping your personal constellation...</span>
         </div>
       ) : (
         <>
-          <div className="personal-constellation-frame">
+          <div className="personal-constellation-frame stagger-2">
             <svg
               viewBox="0 0 720 350"
               style={{ width: "100%", height: "auto", display: "block" }}
@@ -247,7 +264,7 @@ export function StageReflection({
             </svg>
           </div>
 
-          <div className="celestial-panel" style={{ marginBottom: "1.5rem" }}>
+          <div className="celestial-panel stagger-3" style={{ marginBottom: "1.5rem" }}>
             <p style={{ margin: "0 0 0.85rem", fontSize: "0.98rem" }}>
               {reflection.summary}
             </p>
@@ -259,7 +276,7 @@ export function StageReflection({
             </div>
           </div>
 
-          <div style={{ display: "grid", gap: "1.15rem" }}>
+          <div className="stagger-3" style={{ display: "grid", gap: "1.15rem" }}>
             {reflection.directions.map((dir: CareerDirection) => {
               const isSelected = preferredDirectionTitle === dir.title;
               const isExpanded = Boolean(expandedCardIds[dir.id]);
@@ -343,8 +360,11 @@ export function StageReflection({
                     </button>
                   </div>
 
-                  {isExpanded && (
-                    <div className="stage-enter">
+                  <div
+                    className={`accordion-panel${isExpanded ? " is-open" : ""}`}
+                    aria-hidden={!isExpanded}
+                  >
+                    <div className="accordion-panel-inner">
                       <hr className="hairline-divider" />
                       <div className="grid-2" style={{ gap: "1.25rem" }}>
                         <div>
@@ -389,7 +409,7 @@ export function StageReflection({
                         </div>
                       </div>
                     </div>
-                  )}
+                  </div>
                 </article>
               );
             })}
@@ -397,7 +417,7 @@ export function StageReflection({
         </>
       )}
 
-      <div className="stage-footer">
+      <div className="stage-footer stagger-4">
         <button type="button" className="btn-ghost" onClick={onBack}>
           Back to Experience
         </button>

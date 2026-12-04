@@ -89,8 +89,8 @@ export function App() {
       }
       setDisplayedStage(journey.currentStage);
       setIsStageExiting(false);
-      window.scrollTo({ top: 0 });
-    }, 220);
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }, 240);
 
     return () => window.clearTimeout(timer);
   }, [journey.currentStage, displayedStage]);

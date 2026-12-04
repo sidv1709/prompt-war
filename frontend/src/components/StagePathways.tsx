@@ -28,17 +28,19 @@ export function StagePathways({
 
   return (
     <section className="stage-enter">
-      <p className="eyebrow">Step 6 · Post-Class 10 Pathways in India</p>
-      <h1 className="section-title">
-        Compare real streams &amp; skill routes calmly
-      </h1>
-      <p className="lead-copy">
-        {preferredDirectionTitle
-          ? `See which Class 11–12 or vocational path keeps doors open toward "${preferredDirectionTitle}" while fitting how you like to learn.`
-          : "Weigh subject combinations, flexibility, and honest trade-offs before locking in Class 11 choices."}
-      </p>
+      <div className="stagger-1">
+        <p className="eyebrow">Step 6 · Post-Class 10 Pathways in India</p>
+        <h1 className="section-title">
+          Compare real streams &amp; skill routes calmly
+        </h1>
+        <p className="lead-copy">
+          {preferredDirectionTitle
+            ? `See which Class 11–12 or vocational path keeps doors open toward "${preferredDirectionTitle}" while fitting how you like to learn.`
+            : "Weigh subject combinations, flexibility, and honest trade-offs before locking in Class 11 choices."}
+        </p>
+      </div>
 
-      <div className="grid-2" style={{ marginBottom: "1.75rem" }}>
+      <div className="grid-2 stagger-2" style={{ marginBottom: "1.75rem" }}>
         {INDIAN_PATHWAYS.map((pathway) => {
           const selected = selectedPathwayId === pathway.id;
           return (
@@ -80,7 +82,7 @@ export function StagePathways({
         })}
       </div>
 
-      <div className="celestial-panel">
+      <div className="celestial-panel stagger-3">
         <div
           style={{
             display: "flex",
@@ -238,7 +240,7 @@ export function StagePathways({
         </div>
       </div>
 
-      <div className="stage-footer">
+      <div className="stage-footer stagger-4">
         <button type="button" className="btn-ghost" onClick={onBack}>
           Back to Reflection
         </button>

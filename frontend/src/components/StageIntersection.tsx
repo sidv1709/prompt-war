@@ -87,7 +87,7 @@ export function StageIntersection({
 
   return (
     <section className="stage-enter">
-      <div className="section-heading-row">
+      <div className="section-heading-row stagger-1">
         <div>
           <p className="eyebrow">Step 3 · Career Intersections</p>
           <h1 className="section-title">
@@ -104,10 +104,12 @@ export function StageIntersection({
         </button>
       </div>
 
-      <SourceNotice source={source} reason={fallbackReason} />
+      <div className="stagger-2">
+        <SourceNotice source={source} reason={fallbackReason} />
+      </div>
 
       {errorMessage && (
-        <div className="banner-notice" role="alert">
+        <div className="banner-notice stagger-2" role="alert">
           <span>{errorMessage}</span>
           <button
             type="button"
@@ -120,12 +122,27 @@ export function StageIntersection({
       )}
 
       {loading ? (
-        <div className="celestial-panel loading-box" aria-live="polite">
-          <div className="spinner" aria-hidden="true" />
+        <div className="celestial-panel loading-box stagger-3" aria-live="polite">
+          <div className="celestial-loader" aria-hidden="true">
+            <span className="celestial-loader-ring-outer" />
+            <span className="celestial-loader-ring" />
+            <svg
+              className="celestial-loader-star"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+            >
+              <path
+                d="M12 2L14.2 9.8L22 12L14.2 14.2L12 22L9.8 14.2L2 12L9.8 9.8L12 2Z"
+                fill="#BCA4F5"
+              />
+            </svg>
+          </div>
           <span>Tracing lines between your interests and real fields...</span>
         </div>
       ) : intersections.length > 0 ? (
-        <div className="intersection-layout">
+        <div className="intersection-layout stagger-3">
           <div>
             <div className="intersection-canvas">
               <svg
@@ -330,8 +347,11 @@ export function StageIntersection({
                 </button>
               </div>
 
-              {expandedDetail && (
-                <div className="stage-enter">
+              <div
+                className={`accordion-panel${expandedDetail ? " is-open" : ""}`}
+                aria-hidden={!expandedDetail}
+              >
+                <div className="accordion-panel-inner">
                   <hr className="hairline-divider" />
                   <p
                     className="text-muted"
@@ -363,13 +383,13 @@ export function StageIntersection({
                     </p>
                   </div>
                 </div>
-              )}
+              </div>
             </aside>
           )}
         </div>
       ) : null}
 
-      <div className="stage-footer">
+      <div className="stage-footer stagger-4">
         <button type="button" className="btn-ghost" onClick={onBack}>
           Back to Constellation
         </button>
