@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 import type { AISource, CareerRoadmap } from "../types/polaris";
 import { CelestialLoader, PolarisStarMark } from "./CelestialIcons";
 import { SourceNotice } from "./SourceNotice";
@@ -15,7 +15,7 @@ interface StageTrajectoryProps {
   onBack: () => void;
 }
 
-export function StageTrajectory({
+export const StageTrajectory = memo(function StageTrajectory({
   roadmap,
   source,
   fallbackReason,
@@ -53,8 +53,8 @@ export function StageTrajectory({
     setExpandedMilestones((prev) => ({ ...prev, [phase]: !prev[phase] }));
   };
 
-  const toggleTaskNote = (taskId: string) => {
-    setExpandedTasks((prev) => ({ ...prev, [taskId]: !prev[taskId] }));
+  const toggleTaskNote = (taskId: string, currentlyOpen: boolean) => {
+    setExpandedTasks((prev) => ({ ...prev, [taskId]: !currentlyOpen }));
   };
 
   return (
@@ -319,7 +319,7 @@ export function StageTrajectory({
                           className="nav-quiet-btn"
                           style={{ padding: "0.15rem 0.4rem", fontSize: "0.75rem" }}
                           aria-expanded={noteOpen}
-                          onClick={() => toggleTaskNote(task.id)}
+                          onClick={() => toggleTaskNote(task.id, noteOpen)}
                         >
                           {noteOpen ? "Hide note" : "Why this helps"}
                         </button>
@@ -430,4 +430,4 @@ export function StageTrajectory({
       </div>
     </section>
   );
-}
+});

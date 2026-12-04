@@ -110,9 +110,14 @@ select {
   position: absolute;
   border-radius: 50%;
   background: var(--text-primary);
-  will-change: opacity, transform;
   animation: twinkle var(--twinkle-duration, 6s) ease-in-out infinite;
   animation-delay: var(--twinkle-delay, 0s);
+}
+
+.polaris-shell.is-tab-hidden *,
+.polaris-shell.is-tab-hidden *::before,
+.polaris-shell.is-tab-hidden *::after {
+  animation-play-state: paused !important;
 }
 
 .polaris-star.is-far {
@@ -227,15 +232,11 @@ select {
 @keyframes wordmarkReveal {
   from {
     opacity: 0;
-    letter-spacing: 0.42em;
-    text-indent: 0.42em;
-    transform: translateY(4px);
+    transform: translateY(6px) scale(0.96);
   }
   to {
     opacity: 1;
-    letter-spacing: 0.28em;
-    text-indent: 0.28em;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -470,8 +471,8 @@ select {
   position: sticky;
   top: 0;
   z-index: 30;
-  backdrop-filter: blur(16px);
-  background: rgba(3, 3, 5, 0.82);
+  backdrop-filter: blur(10px);
+  background: rgba(3, 3, 5, 0.86);
   border-bottom: 1px solid rgba(188, 164, 245, 0.1);
   animation: introFadeIn 0.28s ease both;
 }
@@ -630,8 +631,8 @@ select {
   flex-direction: column;
   justify-content: space-between;
   padding: 1.25rem 0.78rem 1rem;
-  background: rgba(5, 5, 9, 0.78);
-  backdrop-filter: blur(18px);
+  background: rgba(5, 5, 9, 0.86);
+  backdrop-filter: blur(10px);
   border-right: 1px solid rgba(188, 164, 245, 0.11);
   transition: width 0.28s var(--ease-cinematic), transform 0.28s var(--ease-cinematic);
   animation: sidebarSlideIn 0.42s var(--ease-cinematic) both;
@@ -922,13 +923,13 @@ select {
   display: flex;
   align-items: center;
   justify-content: center;
+  filter: drop-shadow(0 0 18px rgba(188, 164, 245, 0.4));
 }
 
 .north-star-core {
   position: relative;
   z-index: 2;
   animation: northStarPulse 7.5s ease-in-out infinite;
-  filter: drop-shadow(0 0 20px rgba(188, 164, 245, 0.44));
 }
 
 .arrival-wordmark {
@@ -3461,8 +3462,8 @@ select {
     justify-content: space-between;
     gap: 0.75rem;
     padding: 0.58rem 1rem;
-    background: rgba(3, 3, 5, 0.86);
-    backdrop-filter: blur(14px);
+    background: rgba(3, 3, 5, 0.9);
+    backdrop-filter: blur(8px);
     border-bottom: 1px solid rgba(188, 164, 245, 0.11);
   }
 
@@ -3491,8 +3492,7 @@ select {
     position: fixed;
     inset: 0;
     z-index: 45;
-    background: rgba(3, 3, 5, 0.68);
-    backdrop-filter: blur(4px);
+    background: rgba(3, 3, 5, 0.74);
   }
 
   .polaris-sidebar,

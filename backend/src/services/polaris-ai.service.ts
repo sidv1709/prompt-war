@@ -255,7 +255,7 @@ export class PolarisAIService {
 
     try {
       const schemaForType = this.getExperienceSchema(selectedType);
-      const result = await aiService.generateStructuredJson({
+      const result = await this.ai.generateStructuredJson({
         systemInstruction: BASE_SYSTEM_INSTRUCTION,
         maxOutputTokens: 1000,
         prompt: [
@@ -285,7 +285,7 @@ export class PolarisAIService {
     ctx: StudentContextPayload
   ): Promise<AIResponseEnvelope<ReflectionPayload>> {
     try {
-      const result = await aiService.generateStructuredJson({
+      const result = await this.ai.generateStructuredJson({
         systemInstruction: BASE_SYSTEM_INSTRUCTION,
         maxOutputTokens: 1300,
         prompt: [
@@ -435,7 +435,7 @@ export class PolarisAIService {
     const completedTitles = ctx.completedTaskTitles ?? [];
 
     try {
-      const result = await aiService.generateStructuredJson({
+      const result = await this.ai.generateStructuredJson({
         systemInstruction: BASE_SYSTEM_INSTRUCTION,
         maxOutputTokens: 1300,
         prompt: [

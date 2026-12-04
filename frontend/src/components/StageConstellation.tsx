@@ -47,7 +47,7 @@ interface StarNode {
 function prefersReducedMotion(): boolean {
   return (
     typeof window !== "undefined" &&
-    Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches)
+    Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches)
   );
 }
 
@@ -177,6 +177,15 @@ export const StageConstellation = memo(function StageConstellation({
     y: number;
     key: number;
   } | null>(null);
+  const sparkTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (sparkTimerRef.current !== null) {
+        window.clearTimeout(sparkTimerRef.current);
+      }
+    };
+  }, []);
 
   // Smooth round transition & celestial loader choreography
   const [renderedRound, setRenderedRound] = useState<1 | 2 | 3>(currentRound);
@@ -312,7 +321,15 @@ export const StageConstellation = memo(function StageConstellation({
     onToggleInterest(renderedRound, node.fullText);
 
     if (willSelect && selectedList.length >= 1) {
-      setSparkPoint({ x: node.x, y: node.y, key: Date.now() });
+      if (sparkTimerRef.current !== null) {
+        window.clearTimeout(sparkTimerRef.current);
+      }
+      const key = Date.now();
+      setSparkPoint({ x: node.x, y: node.y, key });
+      sparkTimerRef.current = window.setTimeout(() => {
+        setSparkPoint((prev) => (prev?.key === key ? null : prev));
+        sparkTimerRef.current = null;
+      }, 800);
     }
 
     if (lastPointerTypeRef.current === "touch") {

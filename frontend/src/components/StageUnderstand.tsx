@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { StartingStateId } from "../types/polaris";
 
 interface StageUnderstandProps {
@@ -57,7 +58,7 @@ const STARTING_OPTIONS: Array<{
   },
 ];
 
-export function StageUnderstand({
+export const StageUnderstand = memo(function StageUnderstand({
   startingState,
   optionalInterest,
   onSelectStartingState,
@@ -151,4 +152,4 @@ export function StageUnderstand({
       </div>
     </section>
   );
-}
+});

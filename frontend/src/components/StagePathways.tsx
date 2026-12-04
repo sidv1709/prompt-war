@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { INDIAN_PATHWAYS } from "../data/pathways";
 import type { PathwayOption } from "../types/polaris";
 
@@ -145,7 +145,7 @@ function getCosmicMeta(pathway: PathwayOption): PathwayCosmicMeta {
   );
 }
 
-export function StagePathways({
+export const StagePathways = memo(function StagePathways({
   preferredDirectionTitle,
   selectedPathwayId,
   comparedPathwayIds,
@@ -689,4 +689,4 @@ export function StagePathways({
       </div>
     </section>
   );
-}
+});

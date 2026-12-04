@@ -153,7 +153,7 @@ export const DesignPlanningSim = memo(function DesignPlanningSim({
                     }
                     strokeWidth={feat ? 1.8 : 1}
                     strokeDasharray={feat ? undefined : "3 4"}
-                    style={{ transition: "all 0.28s ease" }}
+                    style={{ transition: "stroke 0.28s ease, stroke-width 0.28s ease" }}
                   />
                 );
               })}

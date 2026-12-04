@@ -170,6 +170,54 @@ describe("ai.errors normalization and secret redaction", () => {
       statusCode: 502,
       retryable: true,
     });
+    const err403 = Object.assign(new Error("Forbidden"), {
+      name: "ApiError",
+      status: 403,
+    });
+    expect(normalizeAIError(err403, 5000)).toMatchObject({
+      code: "UPSTREAM_ERROR",
+      statusCode: 502,
+      retryable: false,
+    });
+
+    const err400BadSchema = Object.assign(new Error("Schema invalid"), {
+      name: "ApiError",
+      status: 400,
+    });
+    expect(normalizeAIError(err400BadSchema, 5000)).toMatchObject({
+      code: "INVALID_INPUT",
+      statusCode: 400,
+      retryable: false,
+    });
+
+    const err418 = Object.assign(new Error("Teapot"), {
+      name: "ApiError",
+      status: 418,
+    });
+    expect(normalizeAIError(err418, 5000)).toMatchObject({
+      code: "UPSTREAM_ERROR",
+      statusCode: 502,
+      retryable: false,
+    });
+
+    const netErr = Object.assign(new Error("socket hang up"), {
+      cause: { code: "ECONNRESET", status: 503 },
+    });
+    expect(normalizeAIError(netErr, 5000, false, "gemini-4-hydrogen")).toMatchObject({
+      code: "UPSTREAM_ERROR",
+      statusCode: 502,
+      retryable: true,
+      upstream: expect.objectContaining({
+        httpStatus: 503,
+        upstreamCode: "ECONNRESET",
+      }),
+    });
+
+    expect(normalizeAIError("raw-string-error", 5000, false, "m")).toMatchObject({
+      code: "UPSTREAM_ERROR",
+      statusCode: 502,
+      upstream: { model: "m" },
+    });
   });
 });
 
@@ -204,7 +252,7 @@ describe("validateStudentContext middleware and parser", () => {
     });
   });
 
-  it("rejects non-object request bodies and PII with HTTP 400", () => {
+  it("rejects non-object request bodies and PII across fields with HTTP 400", () => {
     const sendStatusJson = () => {
       const res = {
         statusCode: 200,
@@ -241,6 +289,28 @@ describe("validateStudentContext middleware and parser", () => {
     expect(next).not.toHaveBeenCalled();
     expect(resPii.statusCode).toBe(400);
     expect(resPii.body).toMatchObject({ code: "INVALID_INPUT" });
+
+    const resRevPii = sendStatusJson();
+    validateAIRequest(
+      { body: { revisionNote: "Call 9876543210 please" } } as unknown as Request,
+      resRevPii as unknown as Response,
+      next
+    );
+    expect(next).not.toHaveBeenCalled();
+    expect(resRevPii.statusCode).toBe(400);
+
+    const resFbPii = sendStatusJson();
+    validateAIRequest(
+      {
+        body: {
+          experienceFeedback: [{ interestedAspect: "user@school.org" }],
+        },
+      } as unknown as Request,
+      resFbPii as unknown as Response,
+      next
+    );
+    expect(next).not.toHaveBeenCalled();
+    expect(resFbPii.statusCode).toBe(400);
   });
 });
 
@@ -254,9 +324,10 @@ describe("createRateLimiter middleware", () => {
     vi.useRealTimers();
   });
 
-  it("blocks requests beyond maxRequests with 429 and resets after windowMs", () => {
+  it("blocks requests beyond maxRequests with 429, sets retryAfterSeconds, and cleans up expired buckets", () => {
     const limiter = createRateLimiter(2, 1000);
     const req = { ip: "10.0.0.1" } as Request;
+    const anonReq = {} as Request;
     const makeRes = () => {
       const r = {
         statusCode: 200,
@@ -276,15 +347,18 @@ describe("createRateLimiter middleware", () => {
     const next = vi.fn();
     limiter(req, makeRes() as unknown as Response, next);
     limiter(req, makeRes() as unknown as Response, next);
-    expect(next).toHaveBeenCalledTimes(2);
+    limiter(anonReq, makeRes() as unknown as Response, next);
+    expect(next).toHaveBeenCalledTimes(3);
 
     const blockedRes = makeRes();
     limiter(req, blockedRes as unknown as Response, next);
-    expect(next).toHaveBeenCalledTimes(2);
-    expect(blockedRes.statusCode).toBe(429);
-
-    vi.advanceTimersByTime(1001);
-    limiter(req, makeRes() as unknown as Response, next);
     expect(next).toHaveBeenCalledTimes(3);
+    expect(blockedRes.statusCode).toBe(429);
+    expect(blockedRes.body).toMatchObject({ retryAfterSeconds: 1 });
+
+    // Advance past cleanup interval (> 60s) so prune runs too
+    vi.advanceTimersByTime(65000);
+    limiter(req, makeRes() as unknown as Response, next);
+    expect(next).toHaveBeenCalledTimes(4);
   });
 });

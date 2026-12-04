@@ -143,19 +143,130 @@ describe("frontend API client caching, deduplication, and cancellation", () => {
     await expect(abortedReq).rejects.toSatisfy((err) => isAbortError(err));
   });
 
-  it("surfaces server JSON error messages on non-OK HTTP responses", async () => {
+  it("surfaces server JSON error messages and fallback status text on non-OK HTTP responses", async () => {
     const state = createInitialJourneyState();
     vi.stubGlobal(
       "fetch",
-      vi.fn().mockResolvedValueOnce({
-        ok: false,
-        status: 400,
-        json: async () => ({ error: "Prompt must not contain PII." }),
-      })
+      vi
+        .fn()
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 400,
+          json: async () => ({ error: "Prompt must not contain PII." }),
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 500,
+          json: async () => {
+            throw new Error("not json");
+          },
+        })
     );
 
     await expect(fetchIntersections(state)).rejects.toThrow(
       "Prompt must not contain PII."
     );
+    await expect(fetchIntersections(state)).rejects.toThrow(
+      "Request failed with status 500"
+    );
+  });
+
+  it("evicts oldest cache entries past 32 items and supersedes obsolete in-flight requests", async () => {
+    const fetchMock = vi.fn().mockImplementation(async (_url, init?: RequestInit) => {
+      const parsed = JSON.parse(String(init?.body ?? "{}"));
+      return {
+        ok: true,
+        json: async () => ({
+          source: "ai",
+          data: [{ id: parsed.topicHint ?? "id" }],
+        }),
+      };
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    // Fill 33 distinct entries so entry 0 is evicted by LRU
+    const baseState = createInitialJourneyState();
+    for (let i = 0; i < 33; i++) {
+      await fetchExperienceScenario(baseState, "design-planning", `Topic ${i}`);
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(33);
+
+    // Topic 32 is still cached, Topic 0 was evicted -> re-fetches Topic 0
+    await fetchExperienceScenario(baseState, "design-planning", "Topic 32");
+    expect(fetchMock).toHaveBeenCalledTimes(33);
+    await fetchExperienceScenario(baseState, "design-planning", "Topic 0");
+    expect(fetchMock).toHaveBeenCalledTimes(34);
+
+    // Superseding in-flight request for the same slot aborts the earlier fetch
+    const signals: AbortSignal[] = [];
+    let resolveSecond!: (v: unknown) => void;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((_url: string, init?: RequestInit) => {
+        if (init?.signal) signals.push(init.signal);
+        if (signals.length === 1) {
+          return new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              const err = new Error("Aborted");
+              err.name = "AbortError";
+              reject(err);
+            });
+          });
+        }
+        return new Promise((resolve) => {
+          resolveSecond = resolve;
+        });
+      })
+    );
+
+    const s1 = createInitialJourneyState();
+    s1.rounds[1].selected = ["Space"];
+    const s2 = createInitialJourneyState();
+    s2.rounds[1].selected = ["Music"];
+
+    const req1 = fetchIntersections(s1);
+    const req2 = fetchIntersections(s2);
+    expect(signals[0].aborted).toBe(true);
+    expect(signals[1].aborted).toBe(false);
+
+    resolveSecond({
+      ok: true,
+      json: async () => ({ source: "ai", data: [{ id: "newest" }] }),
+    });
+    await expect(req1).rejects.toSatisfy((e) => isAbortError(e));
+    expect((await req2).data[0].id).toBe("newest");
+  });
+
+  it("keeps shared in-flight request alive until the last waiting caller aborts", async () => {
+    const state = createInitialJourneyState();
+    let resolveShared!: (v: unknown) => void;
+    let underlyingAborted = false;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        (_url: string, init?: RequestInit) =>
+          new Promise((resolve) => {
+            resolveShared = resolve;
+            init?.signal?.addEventListener("abort", () => {
+              underlyingAborted = true;
+            });
+          })
+      )
+    );
+
+    const c1 = new AbortController();
+    const c2 = new AbortController();
+    const p1 = fetchIntersections(state, { signal: c1.signal });
+    const p2 = fetchIntersections(state, { signal: c2.signal });
+
+    c1.abort();
+    await expect(p1).rejects.toSatisfy((e) => isAbortError(e));
+    expect(underlyingAborted).toBe(false);
+
+    resolveShared({
+      ok: true,
+      json: async () => ({ source: "ai", data: [{ id: "shared-ok" }] }),
+    });
+    expect((await p2).data[0].id).toBe("shared-ok");
   });
 });

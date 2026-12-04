@@ -185,11 +185,25 @@ export const StarfieldShell = memo(function StarfieldShell({
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [isTabHidden, setIsTabHidden] = useState(() =>
+    typeof document !== "undefined" ? Boolean(document.hidden) : false
+  );
 
   const isArrival = currentStage === "arrival";
   const showSidebar = !isArrival && sidebarUnlocked;
   const isWideSky =
     currentStage === "constellation" || currentStage === "intersection";
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const handleVisibilityChange = () => {
+      setIsTabHidden(Boolean(document.hidden));
+    };
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, []);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -214,7 +228,7 @@ export const StarfieldShell = memo(function StarfieldShell({
 
   return (
     <div
-      className={`polaris-shell${showSidebar ? " has-sidebar" : ""}${showSidebar && sidebarCollapsed ? " has-sidebar-collapsed" : ""}`}
+      className={`polaris-shell${showSidebar ? " has-sidebar" : ""}${showSidebar && sidebarCollapsed ? " has-sidebar-collapsed" : ""}${isTabHidden ? " is-tab-hidden" : ""}`}
     >
       <StarfieldBackdrop animateIntro={animateStarfieldIntro} />
 

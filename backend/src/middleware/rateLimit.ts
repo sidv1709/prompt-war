@@ -19,8 +19,14 @@ export function createRateLimiter(
     entry.timestamps = entry.timestamps.filter((t) => t > cutoff);
 
     if (entry.timestamps.length >= maxRequests) {
+      const oldestActive = entry.timestamps[0] ?? now;
+      const retryAfterSeconds = Math.max(
+        1,
+        Math.ceil((oldestActive + windowMs - now) / 1000)
+      );
       res.status(429).json({
         error: "Too many AI requests. Please pause for a moment and try again.",
+        retryAfterSeconds,
       });
       return;
     }

@@ -139,8 +139,15 @@ describe("StageExperience — all five simulation types", () => {
       />
     );
 
-    const lockBtn = screen.getByRole("button", { name: "Lock In Blueprint" });
+    const lockBtn = await screen.findByRole("button", { name: "Lock In Blueprint" });
     expect(lockBtn).toBeDisabled();
+
+    // Toggle scenario note accordion & check aria-expanded
+    const noteToggle = screen.getByRole("button", { name: "Scenario note" });
+    expect(noteToggle).toHaveAttribute("aria-expanded", "false");
+    await user.click(noteToggle);
+    expect(noteToggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("Pick modules wisely for reliability.")).toBeVisible();
 
     await user.click(screen.getByRole("button", { name: /Solar Roof/i }));
     // Adding Solar Roof (35) makes Heavy Turbine (40) exceed 60 pts -> disabled
@@ -150,11 +157,15 @@ describe("StageExperience — all five simulation types", () => {
     expect(screen.getByText(/Clean Power · Resilience/i)).toBeInTheDocument();
     expect(lockBtn).toBeEnabled();
 
-    // Removing via orbit slot restores budget
+    // Removing Solar Roof (35) leaves Battery Pack (25), so Heavy Turbine (40) still exceeds 60 (25+40=65)
     await user.click(screen.getByRole("button", { name: "Remove Solar Roof from blueprint" }));
+    expect(screen.getByRole("button", { name: /Heavy Turbine/i })).toBeDisabled();
+    // Removing Battery Pack restores full 60 pt budget, enabling Heavy Turbine (40)
+    await user.click(screen.getByRole("button", { name: "Remove Battery Pack from blueprint" }));
     expect(screen.getByRole("button", { name: /Heavy Turbine/i })).toBeEnabled();
 
     await user.click(screen.getByRole("button", { name: /Solar Roof/i }));
+    await user.click(screen.getByRole("button", { name: /Battery Pack/i }));
     await user.click(lockBtn);
 
     expect(screen.getByText(/Simulation Complete/i)).toBeInTheDocument();
@@ -172,7 +183,7 @@ describe("StageExperience — all five simulation types", () => {
     );
   });
 
-  it("handles logic-puzzle swapping, signal flow checking, and saving sequence", async () => {
+  it("handles logic-puzzle swapping, directional reorder controls, signal flow checking, and saving sequence", async () => {
     const user = userEvent.setup();
     const onSubmitFeedback = vi.fn();
 
@@ -190,13 +201,24 @@ describe("StageExperience — all five simulation types", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: "Test Signal Flow" }));
+    const testBtn = await screen.findByRole("button", { name: "Test Signal Flow" });
+    await user.click(testBtn);
     expect(screen.getByRole("status")).toHaveTextContent("1 of 3 stages align");
 
     // Tap Filter Noise, then Read Sensor to swap into [s1, s2, s3]
-    await user.click(screen.getByRole("button", { name: /Filter Noise/i }));
-    await user.click(screen.getByRole("button", { name: /Read Sensor/i }));
-    await user.click(screen.getByRole("button", { name: "Test Signal Flow" }));
+    await user.click(screen.getByRole("button", { name: /Filter Noise/i, pressed: false }));
+    await user.click(screen.getByRole("button", { name: /Read Sensor/i, pressed: false }));
+    await user.click(testBtn);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Signal flows cleanly from start to finish."
+    );
+
+    // Move Read Sensor later then back earlier with dedicated reorder buttons
+    await user.click(screen.getByRole("button", { name: "Move Read Sensor later" }));
+    await user.click(testBtn);
+    expect(screen.getByRole("status")).toHaveTextContent("1 of 3 stages align");
+    await user.click(screen.getByRole("button", { name: "Move Read Sensor earlier" }));
+    await user.click(testBtn);
     expect(screen.getByRole("status")).toHaveTextContent(
       "Signal flows cleanly from start to finish."
     );
@@ -229,7 +251,7 @@ describe("StageExperience — all five simulation types", () => {
       />
     );
 
-    const booksSlider = screen.getByLabelText(/Books/i);
+    const booksSlider = await screen.findByLabelText(/Books/i);
     fireEvent.change(booksSlider, { target: { value: "20" } });
     expect(screen.getByText(/30 pts unassigned/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Lock In Allocation" })).toBeDisabled();
@@ -269,7 +291,7 @@ describe("StageExperience — all five simulation types", () => {
       />
     );
 
-    const recordBtn = screen.getByRole("button", { name: "Record Observation" });
+    const recordBtn = await screen.findByRole("button", { name: "Record Observation" });
     expect(recordBtn).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "18:00: 78" }));
@@ -314,7 +336,7 @@ describe("StageExperience — all five simulation types", () => {
       />
     );
 
-    const confirmBtn = screen.getByRole("button", { name: "Confirm Approach" });
+    const confirmBtn = await screen.findByRole("button", { name: "Confirm Approach" });
     expect(confirmBtn).toBeDisabled();
 
     await user.click(
@@ -347,7 +369,7 @@ describe("StageExperience — all five simulation types", () => {
       />
     );
 
-    await user.click(screen.getByRole("button", { name: "Skip Simulation" }));
+    await user.click(await screen.findByRole("button", { name: "Skip Simulation" }));
     await user.click(screen.getByRole("button", { name: "Save Reaction" }));
     expect(onSubmitFeedback).toHaveBeenLastCalledWith(
       expect.objectContaining({
@@ -357,5 +379,35 @@ describe("StageExperience — all five simulation types", () => {
         enjoyed: "skipped",
       })
     );
+  });
+
+  it("supports switching experience modes and recovering via Retry on error", async () => {
+    const user = userEvent.setup();
+    const onSwitchType = vi.fn();
+
+    render(
+      <StageExperience
+        scenario={DESIGN_SCENARIO}
+        source="fallback"
+        fallbackReason="Live AI personalization is busy right now."
+        loading={false}
+        errorMessage="Unable to load this simulation right now."
+        completedCount={1}
+        onSwitchType={onSwitchType}
+        onSubmitFeedback={vi.fn()}
+        onBack={vi.fn()}
+        onContinueToReflection={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText("Live AI personalization is busy right now.")).toBeInTheDocument();
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Unable to load this simulation right now.");
+
+    await user.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onSwitchType).toHaveBeenCalledWith("design-planning");
+
+    await user.click(screen.getByRole("button", { name: "Pattern Scope" }));
+    expect(onSwitchType).toHaveBeenCalledWith("pattern-interpretation");
   });
 });

@@ -1,3 +1,4 @@
+import { memo } from "react";
 import type { AISource } from "../types/polaris";
 
 interface SourceNoticeProps {
@@ -19,7 +20,7 @@ function formatFriendlyReason(raw?: string): string {
   return raw;
 }
 
-export function SourceNotice({ source, reason }: SourceNoticeProps) {
+export const SourceNotice = memo(function SourceNotice({ source, reason }: SourceNoticeProps) {
   if (!source) {
     return null;
   }
@@ -52,4 +53,4 @@ export function SourceNotice({ source, reason }: SourceNoticeProps) {
   }
 
   return null;
-}
+});

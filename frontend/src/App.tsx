@@ -1,15 +1,16 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  lazy,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { CelestialLoader } from "./components/CelestialIcons";
 import { StageArrival } from "./components/StageArrival";
-import { StageConstellation } from "./components/StageConstellation";
-import { StageExperience } from "./components/StageExperience";
-import { StageIntersection } from "./components/StageIntersection";
-import { StagePathways } from "./components/StagePathways";
-import { StageReflection } from "./components/StageReflection";
-import { StageTrajectory } from "./components/StageTrajectory";
-import { StageUnderstand } from "./components/StageUnderstand";
 import { StarfieldShell, type NavStageFlags } from "./components/StarfieldShell";
-import { DEMO_JOURNEY_STATE } from "./data/demoJourney";
-import { INDIAN_PATHWAYS } from "./data/pathways";
+import { PATHWAY_NAMES } from "./data/pathwayNames";
 import {
   abortAllAIRequests,
   clearAICache,
@@ -37,6 +38,42 @@ import type {
   UncertaintyAction,
 } from "./types/polaris";
 
+const StageUnderstand = lazy(() =>
+  import("./components/StageUnderstand").then((m) => ({
+    default: m.StageUnderstand,
+  }))
+);
+const StageConstellation = lazy(() =>
+  import("./components/StageConstellation").then((m) => ({
+    default: m.StageConstellation,
+  }))
+);
+const StageIntersection = lazy(() =>
+  import("./components/StageIntersection").then((m) => ({
+    default: m.StageIntersection,
+  }))
+);
+const StageExperience = lazy(() =>
+  import("./components/StageExperience").then((m) => ({
+    default: m.StageExperience,
+  }))
+);
+const StageReflection = lazy(() =>
+  import("./components/StageReflection").then((m) => ({
+    default: m.StageReflection,
+  }))
+);
+const StagePathways = lazy(() =>
+  import("./components/StagePathways").then((m) => ({
+    default: m.StagePathways,
+  }))
+);
+const StageTrajectory = lazy(() =>
+  import("./components/StageTrajectory").then((m) => ({
+    default: m.StageTrajectory,
+  }))
+);
+
 type RequestSlot =
   | "constellation"
   | "intersection"
@@ -44,7 +81,22 @@ type RequestSlot =
   | "reflection"
   | "trajectory";
 
+const ALL_SLOTS: RequestSlot[] = [
+  "constellation",
+  "intersection",
+  "experience",
+  "reflection",
+  "trajectory",
+];
+
 const SAVE_DEBOUNCE_MS = 250;
+
+function resolvePathwayName(pathwayId?: string): string {
+  if (pathwayId && pathwayId in PATHWAY_NAMES) {
+    return PATHWAY_NAMES[pathwayId as keyof typeof PATHWAY_NAMES];
+  }
+  return "Flexible Class 11–12 Exploration";
+}
 
 function computeNextStaleOnRoundEdit(
   prevStale: PolarisJourneyState["stale"],
@@ -87,6 +139,14 @@ export function App() {
   isDemoModeRef.current = isDemoMode;
   const activeTopicHintRef = useRef<string | undefined>(undefined);
   const saveTimerRef = useRef<number | null>(null);
+  const sessionEpochRef = useRef(0);
+  const slotEpochRef = useRef<Record<RequestSlot, number>>({
+    constellation: 0,
+    intersection: 0,
+    experience: 0,
+    reflection: 0,
+    trajectory: 0,
+  });
   const controllersRef = useRef<Partial<Record<RequestSlot, AbortController>>>(
     {}
   );
@@ -106,31 +166,36 @@ export function App() {
     }
   }, [cancelPendingSave]);
 
-  const abortSlot = useCallback((slot: RequestSlot) => {
-    const controller = controllersRef.current[slot];
-    if (controller) {
-      controller.abort();
-      delete controllersRef.current[slot];
+  const invalidateSlots = useCallback((slots: RequestSlot[]) => {
+    for (const slot of slots) {
+      slotEpochRef.current[slot] += 1;
+      const controller = controllersRef.current[slot];
+      if (controller) {
+        controller.abort();
+        delete controllersRef.current[slot];
+      }
     }
+    setLoadingStage((curr) =>
+      curr && slots.includes(curr as RequestSlot) ? null : curr
+    );
   }, []);
 
   const abortAllPending = useCallback(() => {
-    (Object.keys(controllersRef.current) as RequestSlot[]).forEach((slot) => {
-      controllersRef.current[slot]?.abort();
-      delete controllersRef.current[slot];
-    });
+    sessionEpochRef.current += 1;
+    invalidateSlots(ALL_SLOTS);
     abortAllAIRequests();
     setLoadingStage(null);
-  }, []);
+  }, [invalidateSlots]);
 
   const beginSlotRequest = useCallback(
-    (slot: RequestSlot): AbortSignal => {
-      abortSlot(slot);
+    (slot: RequestSlot): { signal: AbortSignal; epoch: number } => {
+      invalidateSlots([slot]);
+      const epoch = slotEpochRef.current[slot];
       const controller = new AbortController();
       controllersRef.current[slot] = controller;
-      return controller.signal;
+      return { signal: controller.signal, epoch };
     },
-    [abortSlot]
+    [invalidateSlots]
   );
 
   // Debounce localStorage persistence to avoid blocking synchronous serialization per keystroke
@@ -176,7 +241,7 @@ export function App() {
 
     const reducedMotion =
       typeof window !== "undefined" &&
-      Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+      Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
 
     if (reducedMotion) {
       if (displayedStage === "arrival") {
@@ -201,25 +266,31 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [journey.currentStage, displayedStage]);
 
-  const navigateToStage = useCallback((stage: JourneyStage) => {
-    setStageError(null);
-    if (stage === "arrival" && !isDemoModeRef.current) {
-      flushSaveNow();
-      setSavedSnapshot(loadSavedJourney());
-    }
-    setJourney((prev) => {
-      const idx = STAGE_ORDER.indexOf(stage);
-      const nextHighest = Math.max(prev.highestStageIndex, idx);
-      if (prev.currentStage === stage && prev.highestStageIndex === nextHighest) {
-        return prev;
+  const navigateToStage = useCallback(
+    (stage: JourneyStage) => {
+      setStageError(null);
+      if (stage === "arrival" && !isDemoModeRef.current) {
+        flushSaveNow();
+        setSavedSnapshot(loadSavedJourney());
       }
-      return {
-        ...prev,
-        currentStage: stage,
-        highestStageIndex: nextHighest,
-      };
-    });
-  }, [flushSaveNow]);
+      setJourney((prev) => {
+        const idx = STAGE_ORDER.indexOf(stage);
+        const nextHighest = Math.max(prev.highestStageIndex, idx);
+        if (
+          prev.currentStage === stage &&
+          prev.highestStageIndex === nextHighest
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          currentStage: stage,
+          highestStageIndex: nextHighest,
+        };
+      });
+    },
+    [flushSaveNow]
+  );
 
   const loadRoundOptions = useCallback(
     async (
@@ -227,7 +298,7 @@ export function App() {
       nextState: PolarisJourneyState,
       forceRefresh = false
     ) => {
-      const signal = beginSlotRequest("constellation");
+      const { signal, epoch } = beginSlotRequest("constellation");
       setLoadingStage("constellation");
       setStageError(null);
       try {
@@ -235,7 +306,9 @@ export function App() {
           signal,
           forceRefresh,
         });
-        if (signal.aborted) return;
+        if (signal.aborted || slotEpochRef.current.constellation !== epoch) {
+          return;
+        }
 
         setFallbackReasons((prev) => ({
           ...prev,
@@ -266,14 +339,23 @@ export function App() {
           };
         });
       } catch (err) {
-        if (isAbortError(err) || signal.aborted) return;
+        if (
+          isAbortError(err) ||
+          signal.aborted ||
+          slotEpochRef.current.constellation !== epoch
+        ) {
+          return;
+        }
         setStageError(
           err instanceof Error
             ? err.message
             : "Unable to load curiosity sparks right now."
         );
       } finally {
-        if (controllersRef.current.constellation?.signal === signal) {
+        if (
+          controllersRef.current.constellation?.signal === signal &&
+          slotEpochRef.current.constellation === epoch
+        ) {
           delete controllersRef.current.constellation;
           setLoadingStage((curr) => (curr === "constellation" ? null : curr));
         }
@@ -284,7 +366,7 @@ export function App() {
 
   const loadIntersections = useCallback(
     async (stateSnapshot: PolarisJourneyState, forceRefresh = false) => {
-      const signal = beginSlotRequest("intersection");
+      const { signal, epoch } = beginSlotRequest("intersection");
       setLoadingStage("intersection");
       setStageError(null);
       try {
@@ -292,7 +374,9 @@ export function App() {
           signal,
           forceRefresh,
         });
-        if (signal.aborted) return;
+        if (signal.aborted || slotEpochRef.current.intersection !== epoch) {
+          return;
+        }
 
         setFallbackReasons((prev) => ({
           ...prev,
@@ -308,14 +392,23 @@ export function App() {
           },
         }));
       } catch (err) {
-        if (isAbortError(err) || signal.aborted) return;
+        if (
+          isAbortError(err) ||
+          signal.aborted ||
+          slotEpochRef.current.intersection !== epoch
+        ) {
+          return;
+        }
         setStageError(
           err instanceof Error
             ? err.message
             : "Unable to load career intersections right now."
         );
       } finally {
-        if (controllersRef.current.intersection?.signal === signal) {
+        if (
+          controllersRef.current.intersection?.signal === signal &&
+          slotEpochRef.current.intersection === epoch
+        ) {
           delete controllersRef.current.intersection;
           setLoadingStage((curr) => (curr === "intersection" ? null : curr));
         }
@@ -336,7 +429,7 @@ export function App() {
         activeTopicHintRef.current = topicHint.trim();
       }
       navigateToStage("experience");
-      const signal = beginSlotRequest("experience");
+      const { signal, epoch } = beginSlotRequest("experience");
       setLoadingStage("experience");
       setStageError(null);
       try {
@@ -346,7 +439,9 @@ export function App() {
           resolvedTopic,
           { signal, forceRefresh }
         );
-        if (signal.aborted) return;
+        if (signal.aborted || slotEpochRef.current.experience !== epoch) {
+          return;
+        }
 
         setFallbackReasons((prev) => ({
           ...prev,
@@ -358,14 +453,23 @@ export function App() {
           experienceSource: res.source,
         }));
       } catch (err) {
-        if (isAbortError(err) || signal.aborted) return;
+        if (
+          isAbortError(err) ||
+          signal.aborted ||
+          slotEpochRef.current.experience !== epoch
+        ) {
+          return;
+        }
         setStageError(
           err instanceof Error
             ? err.message
             : "Unable to load this simulation right now."
         );
       } finally {
-        if (controllersRef.current.experience?.signal === signal) {
+        if (
+          controllersRef.current.experience?.signal === signal &&
+          slotEpochRef.current.experience === epoch
+        ) {
           delete controllersRef.current.experience;
           setLoadingStage((curr) => (curr === "experience" ? null : curr));
         }
@@ -377,7 +481,7 @@ export function App() {
   const loadReflection = useCallback(
     async (stateSnapshot: PolarisJourneyState, forceRefresh = false) => {
       navigateToStage("reflection");
-      const signal = beginSlotRequest("reflection");
+      const { signal, epoch } = beginSlotRequest("reflection");
       setLoadingStage("reflection");
       setStageError(null);
       try {
@@ -385,7 +489,9 @@ export function App() {
           signal,
           forceRefresh,
         });
-        if (signal.aborted) return;
+        if (signal.aborted || slotEpochRef.current.reflection !== epoch) {
+          return;
+        }
 
         setFallbackReasons((prev) => ({
           ...prev,
@@ -416,14 +522,23 @@ export function App() {
           };
         });
       } catch (err) {
-        if (isAbortError(err) || signal.aborted) return;
+        if (
+          isAbortError(err) ||
+          signal.aborted ||
+          slotEpochRef.current.reflection !== epoch
+        ) {
+          return;
+        }
         setStageError(
           err instanceof Error
             ? err.message
             : "Unable to build your reflection right now."
         );
       } finally {
-        if (controllersRef.current.reflection?.signal === signal) {
+        if (
+          controllersRef.current.reflection?.signal === signal &&
+          slotEpochRef.current.reflection === epoch
+        ) {
           delete controllersRef.current.reflection;
           setLoadingStage((curr) => (curr === "reflection" ? null : curr));
         }
@@ -438,17 +553,13 @@ export function App() {
       revisionNote?: string,
       forceRefresh = false
     ) => {
-      const pathwayObj = INDIAN_PATHWAYS.find(
-        (p) => p.id === stateSnapshot.selectedPathwayId
-      );
-      const pathwayName =
-        pathwayObj?.name ?? "Flexible Class 11–12 Exploration";
+      const pathwayName = resolvePathwayName(stateSnapshot.selectedPathwayId);
       const directionTitle =
         stateSnapshot.preferredDirectionTitle ??
         stateSnapshot.reflection?.directions[0]?.title;
 
       navigateToStage("trajectory");
-      const signal = beginSlotRequest("trajectory");
+      const { signal, epoch } = beginSlotRequest("trajectory");
       setLoadingStage("trajectory");
       setStageError(null);
       try {
@@ -459,7 +570,9 @@ export function App() {
           revisionNote,
           { signal, forceRefresh: forceRefresh || Boolean(revisionNote) }
         );
-        if (signal.aborted) return;
+        if (signal.aborted || slotEpochRef.current.trajectory !== epoch) {
+          return;
+        }
 
         setFallbackReasons((prev) => ({
           ...prev,
@@ -476,14 +589,23 @@ export function App() {
           },
         }));
       } catch (err) {
-        if (isAbortError(err) || signal.aborted) return;
+        if (
+          isAbortError(err) ||
+          signal.aborted ||
+          slotEpochRef.current.trajectory !== epoch
+        ) {
+          return;
+        }
         setStageError(
           err instanceof Error
             ? err.message
             : "Unable to build your roadmap right now."
         );
       } finally {
-        if (controllersRef.current.trajectory?.signal === signal) {
+        if (
+          controllersRef.current.trajectory?.signal === signal &&
+          slotEpochRef.current.trajectory === epoch
+        ) {
           delete controllersRef.current.trajectory;
           setLoadingStage((curr) => (curr === "trajectory" ? null : curr));
         }
@@ -516,9 +638,14 @@ export function App() {
     setJourney(savedSnapshot);
   }, [savedSnapshot, abortAllPending]);
 
-  const handleEnterDemo = useCallback(() => {
+  const handleEnterDemo = useCallback(async () => {
     abortAllPending();
     cancelPendingSave();
+    const myEpoch = sessionEpochRef.current;
+    const { DEMO_JOURNEY_STATE } = await import("./data/demoJourney");
+    if (sessionEpochRef.current !== myEpoch) {
+      return;
+    }
     setIsDemoMode(true);
     setStageError(null);
     setFallbackReasons({});
@@ -532,7 +659,8 @@ export function App() {
     setIsDemoMode(false);
     setStageError(null);
     setFallbackReasons({});
-    const restored = loadSavedJourney() ?? savedSnapshot ?? createInitialJourneyState();
+    const restored =
+      loadSavedJourney() ?? savedSnapshot ?? createInitialJourneyState();
     setSavedSnapshot(loadSavedJourney());
     latestJourneyRef.current = restored;
     setJourney(restored);
@@ -554,35 +682,66 @@ export function App() {
     setJourney(fresh);
   }, [abortAllPending, cancelPendingSave]);
 
-  const handleSelectStartingState = useCallback((startingState: StartingStateId) => {
-    setJourney((prev) => ({ ...prev, startingState }));
-  }, []);
+  const handleSelectStartingState = useCallback(
+    (startingState: StartingStateId) => {
+      setJourney((prev) => ({ ...prev, startingState }));
+    },
+    []
+  );
 
-  const handleToggleInterest = useCallback((round: 1 | 2 | 3, interest: string) => {
-    setJourney((prev) => {
-      const current = prev.rounds[round];
-      const exists = current.selected.includes(interest);
-      const nextSelected = exists
-        ? current.selected.filter((item) => item !== interest)
-        : [...current.selected, interest];
-      const next: PolarisJourneyState = {
-        ...prev,
-        stale: computeNextStaleOnRoundEdit(prev.stale, round),
-        rounds: {
-          ...prev.rounds,
-          [round]: {
-            ...current,
-            selected: nextSelected,
+  const handleChangeOptionalInterest = useCallback(
+    (optionalInterest: string) => {
+      setJourney((prev) => ({ ...prev, optionalInterest }));
+    },
+    []
+  );
+
+  const handleBackToArrival = useCallback(() => {
+    navigateToStage("arrival");
+  }, [navigateToStage]);
+
+  const handleContinueToConstellation = useCallback(() => {
+    navigateToStage("constellation");
+  }, [navigateToStage]);
+
+  const handleToggleInterest = useCallback(
+    (round: 1 | 2 | 3, interest: string) => {
+      invalidateSlots(
+        round < 3
+          ? ["constellation", "intersection", "reflection", "trajectory"]
+          : ["intersection", "reflection", "trajectory"]
+      );
+      setJourney((prev) => {
+        const current = prev.rounds[round];
+        const exists = current.selected.includes(interest);
+        const nextSelected = exists
+          ? current.selected.filter((item) => item !== interest)
+          : [...current.selected, interest];
+        const next: PolarisJourneyState = {
+          ...prev,
+          stale: computeNextStaleOnRoundEdit(prev.stale, round),
+          rounds: {
+            ...prev.rounds,
+            [round]: {
+              ...current,
+              selected: nextSelected,
+            },
           },
-        },
-      };
-      latestJourneyRef.current = next;
-      return next;
-    });
-  }, []);
+        };
+        latestJourneyRef.current = next;
+        return next;
+      });
+    },
+    [invalidateSlots]
+  );
 
   const handleAddCustomInterest = useCallback(
     (round: 1 | 2 | 3, interest: string) => {
+      invalidateSlots(
+        round < 3
+          ? ["constellation", "intersection", "reflection", "trajectory"]
+          : ["intersection", "reflection", "trajectory"]
+      );
       setJourney((prev) => {
         const current = prev.rounds[round];
         const nextOptions = current.options.includes(interest)
@@ -607,14 +766,22 @@ export function App() {
         return next;
       });
     },
-    []
+    [invalidateSlots]
   );
 
   const handleUncertaintyAction = useCallback(
     async (round: 1 | 2 | 3, action: UncertaintyAction) => {
+      invalidateSlots(
+        round < 3
+          ? ["constellation", "intersection", "reflection", "trajectory"]
+          : ["intersection", "reflection", "trajectory"]
+      );
       const updated: PolarisJourneyState = {
         ...latestJourneyRef.current,
-        stale: computeNextStaleOnRoundEdit(latestJourneyRef.current.stale, round),
+        stale: computeNextStaleOnRoundEdit(
+          latestJourneyRef.current.stale,
+          round
+        ),
         rounds: {
           ...latestJourneyRef.current.rounds,
           [round]: {
@@ -634,8 +801,31 @@ export function App() {
         await loadIntersections(updated, true);
       }
     },
-    [loadRoundOptions, loadIntersections, navigateToStage]
+    [invalidateSlots, loadRoundOptions, loadIntersections, navigateToStage]
   );
+
+  const handleSwitchRound = useCallback((r: 1 | 2 | 3) => {
+    setJourney((prev) => ({ ...prev, constellationRound: r }));
+  }, []);
+
+  const handleConstellationBack = useCallback(() => {
+    if (latestJourneyRef.current.constellationRound > 1) {
+      setJourney((prev) => ({
+        ...prev,
+        constellationRound: (prev.constellationRound - 1) as 1 | 2,
+      }));
+    } else {
+      invalidateSlots(["constellation"]);
+      navigateToStage("understand");
+    }
+  }, [invalidateSlots, navigateToStage]);
+
+  const handleRetryRound = useCallback(() => {
+    const r = latestJourneyRef.current.constellationRound;
+    if (r === 2 || r === 3) {
+      void loadRoundOptions(r, latestJourneyRef.current, true);
+    }
+  }, [loadRoundOptions]);
 
   const handleConstellationNext = useCallback(async () => {
     const current = latestJourneyRef.current;
@@ -644,12 +834,16 @@ export function App() {
       const nextRound = (r + 1) as 2 | 3;
       const needsRegen =
         nextRound === 2
-          ? current.rounds[2].options.length === 0 || Boolean(current.stale?.round2)
-          : current.rounds[3].options.length === 0 || Boolean(current.stale?.round3);
+          ? current.rounds[2].options.length === 0 ||
+            Boolean(current.stale?.round2)
+          : current.rounds[3].options.length === 0 ||
+            Boolean(current.stale?.round3);
 
       if (
         needsRegen &&
-        (!isDemoModeRef.current || current.stale?.round2 || current.stale?.round3)
+        (!isDemoModeRef.current ||
+          current.stale?.round2 ||
+          current.stale?.round3)
       ) {
         await loadRoundOptions(nextRound, current);
       } else {
@@ -681,7 +875,8 @@ export function App() {
         void loadExperience(
           current,
           selectedInt?.suggestedExperienceType ?? "design-planning",
-          selectedInt?.suggestedExperienceTopic ?? current.preferredDirectionTitle
+          selectedInt?.suggestedExperienceTopic ??
+            current.preferredDirectionTitle
         );
       } else if (
         stage === "reflection" &&
@@ -695,7 +890,13 @@ export function App() {
         void loadRoadmap(current);
       }
     },
-    [navigateToStage, loadIntersections, loadExperience, loadReflection, loadRoadmap]
+    [
+      navigateToStage,
+      loadIntersections,
+      loadExperience,
+      loadReflection,
+      loadRoadmap,
+    ]
   );
 
   const handleEditConstellation = useCallback(() => {
@@ -711,8 +912,72 @@ export function App() {
     }
   }, [handleNavigate]);
 
+  const handleSelectIntersection = useCallback((id: string) => {
+    setJourney((prev) => ({ ...prev, selectedIntersectionId: id }));
+  }, []);
+
+  const handleLaunchExperience = useCallback(
+    (item: CareerIntersection) => {
+      const snapshot = {
+        ...latestJourneyRef.current,
+        selectedIntersectionId: item.id,
+      };
+      latestJourneyRef.current = snapshot;
+      setJourney((prev) => ({
+        ...prev,
+        selectedIntersectionId: item.id,
+      }));
+      void loadExperience(
+        snapshot,
+        item.suggestedExperienceType,
+        item.suggestedExperienceTopic || item.fieldName
+      );
+    },
+    [loadExperience]
+  );
+
+  const handleRegenerateIntersections = useCallback(() => {
+    void loadIntersections(latestJourneyRef.current, true);
+  }, [loadIntersections]);
+
+  const handleBackToConstellation = useCallback(() => {
+    navigateToStage("constellation");
+  }, [navigateToStage]);
+
+  const handleSkipToReflection = useCallback(() => {
+    void loadReflection(latestJourneyRef.current);
+  }, [loadReflection]);
+
+  const handleSwitchExperienceType = useCallback(
+    (type: ExperienceType) => {
+      const current = latestJourneyRef.current;
+      const activeInt =
+        current.intersections.find(
+          (i) => i.id === current.selectedIntersectionId
+        ) ?? current.intersections[0];
+      void loadExperience(
+        current,
+        type,
+        activeTopicHintRef.current ??
+          activeInt?.suggestedExperienceTopic ??
+          current.preferredDirectionTitle,
+        Boolean(stageError)
+      );
+    },
+    [loadExperience, stageError]
+  );
+
+  const handleBackToIntersection = useCallback(() => {
+    navigateToStage("intersection");
+  }, [navigateToStage]);
+
+  const handleContinueToReflection = useCallback(() => {
+    void loadReflection(latestJourneyRef.current);
+  }, [loadReflection]);
+
   const handleSubmitExperienceFeedback = useCallback(
     (feedback: ExperienceFeedback) => {
+      invalidateSlots(["reflection", "trajectory"]);
       const filtered = latestJourneyRef.current.experiencesCompleted.filter(
         (item) => item.experienceId !== feedback.experienceId
       );
@@ -744,8 +1009,116 @@ export function App() {
         };
       });
     },
+    [invalidateSlots]
+  );
+
+  const handleSelectDirection = useCallback(
+    (title: string) => {
+      invalidateSlots(["trajectory"]);
+      const roadmapOutdated = Boolean(
+        latestJourneyRef.current.roadmap &&
+          title !== latestJourneyRef.current.roadmap.directionTitle
+      );
+      latestJourneyRef.current = {
+        ...latestJourneyRef.current,
+        preferredDirectionTitle: title,
+        stale: {
+          ...(latestJourneyRef.current.stale ?? {}),
+          roadmap: roadmapOutdated,
+        },
+      };
+      setJourney((prev) => ({
+        ...prev,
+        preferredDirectionTitle: title,
+        stale: {
+          ...(prev.stale ?? {}),
+          roadmap: Boolean(
+            prev.roadmap && title !== prev.roadmap.directionTitle
+          ),
+        },
+      }));
+    },
+    [invalidateSlots]
+  );
+
+  const handleTryReflectionExperience = useCallback(
+    (type: ExperienceType, topicHint: string) => {
+      void loadExperience(latestJourneyRef.current, type, topicHint);
+    },
+    [loadExperience]
+  );
+
+  const handleRegenerateReflection = useCallback(() => {
+    void loadReflection(latestJourneyRef.current, true);
+  }, [loadReflection]);
+
+  const handleBackToExperience = useCallback(() => {
+    navigateToStage("experience");
+  }, [navigateToStage]);
+
+  const handleContinueToPathways = useCallback(() => {
+    navigateToStage("pathways");
+  }, [navigateToStage]);
+
+  const handleSelectPathway = useCallback(
+    (id: string) => {
+      invalidateSlots(["trajectory"]);
+      const nextName = resolvePathwayName(id);
+      const roadmapOutdated = Boolean(
+        latestJourneyRef.current.roadmap &&
+          nextName !== latestJourneyRef.current.roadmap.pathwayName
+      );
+      latestJourneyRef.current = {
+        ...latestJourneyRef.current,
+        selectedPathwayId: id,
+        stale: {
+          ...(latestJourneyRef.current.stale ?? {}),
+          roadmap: roadmapOutdated || latestJourneyRef.current.stale?.roadmap,
+        },
+      };
+      setJourney((prev) => ({
+        ...prev,
+        selectedPathwayId: id,
+        stale: {
+          ...(prev.stale ?? {}),
+          roadmap:
+            Boolean(prev.roadmap && nextName !== prev.roadmap.pathwayName) ||
+            prev.stale?.roadmap,
+        },
+      }));
+    },
+    [invalidateSlots]
+  );
+
+  const handleChangeComparedPathways = useCallback(
+    (comparedPathwayIds: [string, string]) => {
+      latestJourneyRef.current = {
+        ...latestJourneyRef.current,
+        comparedPathwayIds,
+      };
+      setJourney((prev) => ({ ...prev, comparedPathwayIds }));
+    },
     []
   );
+
+  const handleBackToReflection = useCallback(() => {
+    navigateToStage("reflection");
+  }, [navigateToStage]);
+
+  const handleBuildRoadmap = useCallback(() => {
+    void loadRoadmap(latestJourneyRef.current);
+  }, [loadRoadmap]);
+
+  const handleReviseRoadmap = useCallback(
+    (note: string) => {
+      void loadRoadmap(latestJourneyRef.current, note, true);
+    },
+    [loadRoadmap]
+  );
+
+  const handleBackToPathways = useCallback(() => {
+    navigateToStage("pathways");
+  }, [navigateToStage]);
 
   const handleToggleRoadmapTask = useCallback((taskId: string) => {
     setJourney((prev) => {
@@ -781,7 +1154,8 @@ export function App() {
 
   const unlockedStages = useMemo<NavStageFlags>(
     () => ({
-      understand: journey.highestStageIndex >= 1 || Boolean(journey.startingState),
+      understand:
+        journey.highestStageIndex >= 1 || Boolean(journey.startingState),
       constellation:
         journey.highestStageIndex >= 2 ||
         Boolean(journey.startingState) ||
@@ -816,7 +1190,8 @@ export function App() {
 
   const completedStages = useMemo<NavStageFlags>(
     () => ({
-      understand: Boolean(journey.startingState) || journey.highestStageIndex > 1,
+      understand:
+        Boolean(journey.startingState) || journey.highestStageIndex > 1,
       constellation: hasConstellationCompleted,
       intersection:
         journey.intersections.length > 0 && !journey.stale?.intersections,
@@ -877,7 +1252,11 @@ export function App() {
       ...journey.rounds[2].selected,
       ...journey.rounds[3].selected,
     ],
-    [journey.rounds]
+    [
+      journey.rounds[1].selected,
+      journey.rounds[2].selected,
+      journey.rounds[3].selected,
+    ]
   );
 
   const exploredIntersections = useMemo(
@@ -917,248 +1296,132 @@ export function App() {
         />
       )}
 
-      {displayedStage === "understand" && (
-        <StageUnderstand
-          startingState={journey.startingState}
-          optionalInterest={journey.optionalInterest}
-          onSelectStartingState={handleSelectStartingState}
-          onChangeOptionalInterest={(optionalInterest) =>
-            setJourney((prev) => ({ ...prev, optionalInterest }))
-          }
-          onBack={() => navigateToStage("arrival")}
-          onContinue={() => navigateToStage("constellation")}
-        />
-      )}
-
-      {displayedStage === "constellation" && (
-        <StageConstellation
-          currentRound={journey.constellationRound}
-          rounds={journey.rounds}
-          loadingRound={loadingStage === "constellation"}
-          errorMessage={stageError}
-          fallbackReason={
-            fallbackReasons[`round-${journey.constellationRound}`]
-          }
-          onToggleInterest={handleToggleInterest}
-          onAddCustomInterest={handleAddCustomInterest}
-          onUncertaintyAction={handleUncertaintyAction}
-          onSwitchRound={(r) =>
-            setJourney((prev) => ({ ...prev, constellationRound: r }))
-          }
-          onNextStep={handleConstellationNext}
-          onBack={() => {
-            if (journey.constellationRound > 1) {
-              setJourney((prev) => ({
-                ...prev,
-                constellationRound: (prev.constellationRound - 1) as 1 | 2,
-              }));
-            } else {
-              navigateToStage("understand");
-            }
-          }}
-          onRetryRound={() => {
-            const r = latestJourneyRef.current.constellationRound;
-            if (r === 2 || r === 3) {
-              void loadRoundOptions(r, latestJourneyRef.current, true);
-            }
-          }}
-        />
-      )}
-
-      {displayedStage === "intersection" && (
-        <StageIntersection
-          intersections={journey.intersections}
-          source={journey.intersectionsSource}
-          fallbackReason={fallbackReasons.intersection}
-          selectedIntersectionId={journey.selectedIntersectionId}
-          loading={loadingStage === "intersection"}
-          errorMessage={stageError}
-          onSelectIntersection={(id) =>
-            setJourney((prev) => ({ ...prev, selectedIntersectionId: id }))
-          }
-          onLaunchExperience={(item: CareerIntersection) => {
-            const snapshot = {
-              ...latestJourneyRef.current,
-              selectedIntersectionId: item.id,
-            };
-            latestJourneyRef.current = snapshot;
-            setJourney((prev) => ({
-              ...prev,
-              selectedIntersectionId: item.id,
-            }));
-            void loadExperience(
-              snapshot,
-              item.suggestedExperienceType,
-              item.suggestedExperienceTopic || item.fieldName
-            );
-          }}
-          onRegenerate={() =>
-            void loadIntersections(latestJourneyRef.current, true)
-          }
-          onBack={() => navigateToStage("constellation")}
-          onSkipToReflection={() =>
-            void loadReflection(latestJourneyRef.current)
-          }
-        />
-      )}
-
-      {displayedStage === "experience" && (
-        <StageExperience
-          scenario={journey.currentExperience}
-          source={journey.experienceSource}
-          fallbackReason={fallbackReasons.experience}
-          loading={loadingStage === "experience"}
-          errorMessage={stageError}
-          completedCount={completedExperienceCount}
-          onSwitchType={(type) => {
-            const current = latestJourneyRef.current;
-            const activeInt =
-              current.intersections.find(
-                (i) => i.id === current.selectedIntersectionId
-              ) ?? current.intersections[0];
-            void loadExperience(
-              current,
-              type,
-              activeTopicHintRef.current ??
-                activeInt?.suggestedExperienceTopic ??
-                current.preferredDirectionTitle,
-              Boolean(stageError)
-            );
-          }}
-          onSubmitFeedback={handleSubmitExperienceFeedback}
-          onBack={() => navigateToStage("intersection")}
-          onContinueToReflection={() =>
-            void loadReflection(latestJourneyRef.current)
-          }
-        />
-      )}
-
-      {displayedStage === "reflection" && (
-        <StageReflection
-          reflection={journey.reflection}
-          source={journey.reflectionSource}
-          fallbackReason={fallbackReasons.reflection}
-          preferredDirectionTitle={journey.preferredDirectionTitle}
-          studentInterests={studentInterests}
-          optionalInterest={journey.optionalInterest}
-          exploredIntersections={exploredIntersections}
-          experiencesCompleted={journey.experiencesCompleted}
-          loading={loadingStage === "reflection"}
-          errorMessage={stageError}
-          onSelectDirection={(title) => {
-            const roadmapOutdated = Boolean(
-              latestJourneyRef.current.roadmap &&
-                title !== latestJourneyRef.current.roadmap.directionTitle
-            );
-            latestJourneyRef.current = {
-              ...latestJourneyRef.current,
-              preferredDirectionTitle: title,
-              stale: {
-                ...(latestJourneyRef.current.stale ?? {}),
-                roadmap: roadmapOutdated,
-              },
-            };
-            setJourney((prev) => ({
-              ...prev,
-              preferredDirectionTitle: title,
-              stale: {
-                ...(prev.stale ?? {}),
-                roadmap: Boolean(
-                  prev.roadmap && title !== prev.roadmap.directionTitle
-                ),
-              },
-            }));
-          }}
-          onTryExperience={(type, topicHint) =>
-            void loadExperience(latestJourneyRef.current, type, topicHint)
-          }
-          onRegenerate={() =>
-            void loadReflection(latestJourneyRef.current, true)
-          }
-          onBack={() => navigateToStage("experience")}
-          onContinueToPathways={() => navigateToStage("pathways")}
-        />
-      )}
-
-      {displayedStage === "pathways" && (
-        <>
-          {journey.stale?.reflection && (
-            <div className="banner-notice" role="status">
-              <span>
-                Your curiosity constellation changed since your last reflection.
-              </span>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() =>
-                  void loadReflection(latestJourneyRef.current, true)
-                }
-              >
-                Refresh Reflection
-              </button>
-            </div>
+      {displayedStage !== "arrival" && (
+        <Suspense fallback={<CelestialLoader label="Illuminating stage..." />}>
+          {displayedStage === "understand" && (
+            <StageUnderstand
+              startingState={journey.startingState}
+              optionalInterest={journey.optionalInterest}
+              onSelectStartingState={handleSelectStartingState}
+              onChangeOptionalInterest={handleChangeOptionalInterest}
+              onBack={handleBackToArrival}
+              onContinue={handleContinueToConstellation}
+            />
           )}
-          <StagePathways
-            preferredDirectionTitle={journey.preferredDirectionTitle}
-            selectedPathwayId={journey.selectedPathwayId}
-            comparedPathwayIds={journey.comparedPathwayIds}
-            onSelectPathway={(id) => {
-              const selectedObj = INDIAN_PATHWAYS.find((p) => p.id === id);
-              const roadmapOutdated = Boolean(
-                latestJourneyRef.current.roadmap &&
-                  selectedObj &&
-                  selectedObj.name !== latestJourneyRef.current.roadmap.pathwayName
-              );
-              latestJourneyRef.current = {
-                ...latestJourneyRef.current,
-                selectedPathwayId: id,
-                stale: {
-                  ...(latestJourneyRef.current.stale ?? {}),
-                  roadmap:
-                    roadmapOutdated || latestJourneyRef.current.stale?.roadmap,
-                },
-              };
-              setJourney((prev) => ({
-                ...prev,
-                selectedPathwayId: id,
-                stale: {
-                  ...(prev.stale ?? {}),
-                  roadmap:
-                    Boolean(
-                      prev.roadmap &&
-                        selectedObj &&
-                        selectedObj.name !== prev.roadmap.pathwayName
-                    ) || prev.stale?.roadmap,
-                },
-              }));
-            }}
-            onChangeCompared={(comparedPathwayIds) => {
-              latestJourneyRef.current = {
-                ...latestJourneyRef.current,
-                comparedPathwayIds,
-              };
-              setJourney((prev) => ({ ...prev, comparedPathwayIds }));
-            }}
-            onBack={() => navigateToStage("reflection")}
-            onBuildRoadmap={() => void loadRoadmap(latestJourneyRef.current)}
-          />
-        </>
-      )}
 
-      {displayedStage === "trajectory" && (
-        <StageTrajectory
-          roadmap={journey.roadmap}
-          source={journey.roadmapSource}
-          fallbackReason={fallbackReasons.trajectory}
-          loading={loadingStage === "trajectory"}
-          errorMessage={stageError}
-          onToggleTask={handleToggleRoadmapTask}
-          onReviseRoadmap={(note) =>
-            void loadRoadmap(latestJourneyRef.current, note, true)
-          }
-          onExploreAnotherDirection={handleExploreAnotherDirection}
-          onBack={() => navigateToStage("pathways")}
-        />
+          {displayedStage === "constellation" && (
+            <StageConstellation
+              currentRound={journey.constellationRound}
+              rounds={journey.rounds}
+              loadingRound={loadingStage === "constellation"}
+              errorMessage={stageError}
+              fallbackReason={
+                fallbackReasons[`round-${journey.constellationRound}`]
+              }
+              onToggleInterest={handleToggleInterest}
+              onAddCustomInterest={handleAddCustomInterest}
+              onUncertaintyAction={handleUncertaintyAction}
+              onSwitchRound={handleSwitchRound}
+              onNextStep={handleConstellationNext}
+              onBack={handleConstellationBack}
+              onRetryRound={handleRetryRound}
+            />
+          )}
+
+          {displayedStage === "intersection" && (
+            <StageIntersection
+              intersections={journey.intersections}
+              source={journey.intersectionsSource}
+              fallbackReason={fallbackReasons.intersection}
+              selectedIntersectionId={journey.selectedIntersectionId}
+              loading={loadingStage === "intersection"}
+              errorMessage={stageError}
+              onSelectIntersection={handleSelectIntersection}
+              onLaunchExperience={handleLaunchExperience}
+              onRegenerate={handleRegenerateIntersections}
+              onBack={handleBackToConstellation}
+              onSkipToReflection={handleSkipToReflection}
+            />
+          )}
+
+          {displayedStage === "experience" && (
+            <StageExperience
+              scenario={journey.currentExperience}
+              source={journey.experienceSource}
+              fallbackReason={fallbackReasons.experience}
+              loading={loadingStage === "experience"}
+              errorMessage={stageError}
+              completedCount={completedExperienceCount}
+              onSwitchType={handleSwitchExperienceType}
+              onSubmitFeedback={handleSubmitExperienceFeedback}
+              onBack={handleBackToIntersection}
+              onContinueToReflection={handleContinueToReflection}
+            />
+          )}
+
+          {displayedStage === "reflection" && (
+            <StageReflection
+              reflection={journey.reflection}
+              source={journey.reflectionSource}
+              fallbackReason={fallbackReasons.reflection}
+              preferredDirectionTitle={journey.preferredDirectionTitle}
+              studentInterests={studentInterests}
+              optionalInterest={journey.optionalInterest}
+              exploredIntersections={exploredIntersections}
+              experiencesCompleted={journey.experiencesCompleted}
+              loading={loadingStage === "reflection"}
+              errorMessage={stageError}
+              onSelectDirection={handleSelectDirection}
+              onTryExperience={handleTryReflectionExperience}
+              onRegenerate={handleRegenerateReflection}
+              onBack={handleBackToExperience}
+              onContinueToPathways={handleContinueToPathways}
+            />
+          )}
+
+          {displayedStage === "pathways" && (
+            <>
+              {journey.stale?.reflection && (
+                <div className="banner-notice" role="status">
+                  <span>
+                    Your curiosity constellation changed since your last
+                    reflection.
+                  </span>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={handleRegenerateReflection}
+                  >
+                    Refresh Reflection
+                  </button>
+                </div>
+              )}
+              <StagePathways
+                preferredDirectionTitle={journey.preferredDirectionTitle}
+                selectedPathwayId={journey.selectedPathwayId}
+                comparedPathwayIds={journey.comparedPathwayIds}
+                onSelectPathway={handleSelectPathway}
+                onChangeCompared={handleChangeComparedPathways}
+                onBack={handleBackToReflection}
+                onBuildRoadmap={handleBuildRoadmap}
+              />
+            </>
+          )}
+
+          {displayedStage === "trajectory" && (
+            <StageTrajectory
+              roadmap={journey.roadmap}
+              source={journey.roadmapSource}
+              fallbackReason={fallbackReasons.trajectory}
+              loading={loadingStage === "trajectory"}
+              errorMessage={stageError}
+              onToggleTask={handleToggleRoadmapTask}
+              onReviseRoadmap={handleReviseRoadmap}
+              onExploreAnotherDirection={handleExploreAnotherDirection}
+              onBack={handleBackToPathways}
+            />
+          )}
+        </Suspense>
       )}
     </StarfieldShell>
   );

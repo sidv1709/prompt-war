@@ -18,6 +18,12 @@
     "lint": "npm run typecheck",
     "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck",
     "typecheck:backend": "npm --prefix backend run typecheck",
-    "typecheck:frontend": "npm --prefix frontend run typecheck"
+    "typecheck:frontend": "npm --prefix frontend run typecheck",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "^3.2.4",
+    "vitest": "^3.2.4"
   }
 }

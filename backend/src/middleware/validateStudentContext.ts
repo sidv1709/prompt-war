@@ -62,16 +62,28 @@ export function parseStudentContext(body: unknown): StudentContextPayload {
     raw.roundNumber === 2 || raw.roundNumber === 3 ? raw.roundNumber : undefined;
 
   const exploredIntersections = sanitizeStringArray(raw.exploredIntersections, 6);
+  for (const item of exploredIntersections) {
+    assertNoPii(item, "Explored intersection");
+  }
   const completedTaskTitles = sanitizeStringArray(raw.completedTaskTitles, 10, 100);
+  for (const title of completedTaskTitles) {
+    assertNoPii(title, "Completed task title");
+  }
 
   const targetDirection =
     typeof raw.targetDirection === "string"
       ? raw.targetDirection.trim().slice(0, 120)
       : undefined;
+  if (targetDirection) {
+    assertNoPii(targetDirection, "Target direction");
+  }
   const selectedPathway =
     typeof raw.selectedPathway === "string"
       ? raw.selectedPathway.trim().slice(0, 120)
       : undefined;
+  if (selectedPathway) {
+    assertNoPii(selectedPathway, "Selected pathway");
+  }
   const revisionNote =
     typeof raw.revisionNote === "string"
       ? raw.revisionNote.trim().slice(0, 200)
@@ -85,25 +97,34 @@ export function parseStudentContext(body: unknown): StudentContextPayload {
     ? raw.experienceFeedback
         .slice(0, 6)
         .filter((f): f is Record<string, unknown> => typeof f === "object" && f !== null)
-        .map((f) => ({
-          title: typeof f.title === "string" ? f.title.trim().slice(0, 120) : "Experience",
-          type:
-            typeof f.type === "string" && EXPERIENCE_TYPES.has(f.type as ExperienceType)
-              ? (f.type as ExperienceType)
-              : "design-planning",
-          enjoyed: typeof f.enjoyed === "string" ? f.enjoyed.slice(0, 20) : "not-sure",
-          learnMore:
-            typeof f.learnMore === "string" ? f.learnMore.slice(0, 20) : "not-sure",
-          challengingInGoodWay:
-            typeof f.challengingInGoodWay === "string"
-              ? f.challengingInGoodWay.slice(0, 20)
-              : "not-sure",
-          interestedAspect:
+        .map((f) => {
+          const title =
+            typeof f.title === "string" ? f.title.trim().slice(0, 120) : "Experience";
+          const interestedAspect =
             typeof f.interestedAspect === "string"
               ? f.interestedAspect.trim().slice(0, 160)
-              : undefined,
-          demonstratedSkills: sanitizeStringArray(f.demonstratedSkills, 6),
-        }))
+              : undefined;
+          assertNoPii(title, "Experience title");
+          if (interestedAspect) {
+            assertNoPii(interestedAspect, "Interested aspect");
+          }
+          return {
+            title,
+            type:
+              typeof f.type === "string" && EXPERIENCE_TYPES.has(f.type as ExperienceType)
+                ? (f.type as ExperienceType)
+                : "design-planning",
+            enjoyed: typeof f.enjoyed === "string" ? f.enjoyed.slice(0, 20) : "not-sure",
+            learnMore:
+              typeof f.learnMore === "string" ? f.learnMore.slice(0, 20) : "not-sure",
+            challengingInGoodWay:
+              typeof f.challengingInGoodWay === "string"
+                ? f.challengingInGoodWay.slice(0, 20)
+                : "not-sure",
+            interestedAspect,
+            demonstratedSkills: sanitizeStringArray(f.demonstratedSkills, 6),
+          };
+        })
     : undefined;
 
   return {

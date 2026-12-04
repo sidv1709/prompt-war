@@ -58,7 +58,7 @@ export const HumanDecisionSim = memo(function HumanDecisionSim({
               cy="90"
               r={chosen ? 9 : 7}
               fill={chosen ? "#F5F3FA" : "#BCA4F5"}
-              style={{ transition: "all 0.28s ease" }}
+              style={{ transition: "fill 0.28s ease" }}
             />
             {hd.stakeholders.slice(0, 5).map((person, idx, list) => {
               const angle = (idx / list.length) * Math.PI * 2 - Math.PI / 2;
@@ -83,14 +83,14 @@ export const HumanDecisionSim = memo(function HumanDecisionSim({
                         : "rgba(162, 191, 232, 0.32)"
                     }
                     strokeWidth={emphasized ? 1.6 : 1}
-                    style={{ transition: "all 0.28s ease" }}
+                    style={{ transition: "stroke 0.28s ease, stroke-width 0.28s ease" }}
                   />
                   <circle
                     cx={x}
                     cy={y}
                     r={emphasized ? 6 : 4.2}
                     fill={emphasized ? "#BCA4F5" : "#A2BFE8"}
-                    style={{ transition: "all 0.28s ease" }}
+                    style={{ transition: "fill 0.28s ease" }}
                   />
                   <text
                     x={labelX}

@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import type {
   AISource,
   CareerDirection,
@@ -34,7 +34,7 @@ interface OrbitNode {
   y: number;
 }
 
-export function StageReflection({
+export const StageReflection = memo(function StageReflection({
   reflection,
   source,
   fallbackReason,
@@ -418,4 +418,4 @@ export function StageReflection({
       </div>
     </section>
   );
-}
+});

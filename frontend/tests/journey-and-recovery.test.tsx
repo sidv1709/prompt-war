@@ -3,7 +3,12 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../src/App";
 import { abortAllAIRequests, clearAICache } from "../src/services/api";
-import { clearSavedJourney } from "../src/services/storage";
+import {
+  clearSavedJourney,
+  createInitialJourneyState,
+  loadSavedJourney,
+  saveJourney,
+} from "../src/services/storage";
 
 function mockJsonResponse(body: unknown, ok = true, status = 200) {
   return Promise.resolve({
@@ -180,7 +185,7 @@ function createApiRouterMock(options?: { failRoadmapOnce?: boolean }) {
         source: "ai",
         data: {
           directionTitle: body.targetDirection ?? "Scientific Visualization & Space Media",
-          pathwayName: body.selectedPathway ?? "Science with PCM (Physics, Chemistry, Mathematics)",
+          pathwayName: body.selectedPathway ?? "Science (PCM — Physics, Chemistry, Mathematics)",
           changeSummary: isRevision
             ? `Refined around your note: ${body.revisionNote}`
             : undefined,
@@ -279,8 +284,8 @@ describe("Polaris end-to-end journey, sidebar unlock, persistence, reset & error
     await user.click(screen.getByRole("button", { name: "Begin Exploring" }));
 
     // Step 1: Understand — sidebar still hidden
+    const continueBtn = await screen.findByRole("button", { name: "Continue" });
     expect(screen.queryByLabelText("Journey navigation")).toBeNull();
-    const continueBtn = screen.getByRole("button", { name: "Continue" });
     expect(continueBtn).toBeDisabled();
     await user.click(
       screen.getByRole("button", { name: /Curious about many different things/i })
@@ -293,6 +298,7 @@ describe("Polaris end-to-end journey, sidebar unlock, persistence, reset & error
     await user.click(continueBtn);
 
     // Step 2: Constellation Round 1 — select stars + custom spark
+    await screen.findByRole("button", { name: "Space" });
     expect(screen.queryByLabelText("Journey navigation")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Space" }));
     await user.click(screen.getByRole("button", { name: "Creating art" }));
@@ -326,12 +332,21 @@ describe("Polaris end-to-end journey, sidebar unlock, persistence, reset & error
     await screen.findByRole("heading", { name: "Astrophysics Visualization" });
     expect(screen.queryByLabelText("Journey navigation")).toBeNull();
 
+    // Explore in Detail accordion toggles aria-expanded
+    const exploreIntBtn = screen.getByRole("button", { name: "Explore in Detail" });
+    expect(exploreIntBtn).toHaveAttribute("aria-expanded", "false");
+    await user.click(exploreIntBtn);
+    expect(screen.getByRole("button", { name: "Hide Details" })).toHaveAttribute(
+      "aria-expanded",
+      "true"
+    );
+
     // Experience This -> launches specific career simulation
     await user.click(screen.getByRole("button", { name: "Experience This" }));
     await screen.findByRole("heading", { name: "Planetarium Show Trade-off" });
 
     await user.click(
-      screen.getByRole("button", { name: /Interactive light-curve slider/i })
+      await screen.findByRole("button", { name: /Interactive light-curve slider/i })
     );
     await user.click(screen.getByRole("button", { name: "Confirm Approach" }));
     await user.click(screen.getByRole("button", { name: "See Your Reflection" }));
@@ -346,6 +361,7 @@ describe("Polaris end-to-end journey, sidebar unlock, persistence, reset & error
     await user.click(screen.getByRole("button", { name: "Compare Indian Pathways" }));
 
     // Pathways stage — sidebar STILL hidden until Build My Trajectory succeeds
+    await screen.findByRole("tab", { name: "Compare Two Routes" });
     expect(screen.queryByLabelText("Journey navigation")).toBeNull();
     await user.click(screen.getByRole("tab", { name: "Compare Two Routes" }));
     await user.click(screen.getByRole("button", { name: "Swap Route A and Route B" }));
@@ -363,9 +379,12 @@ describe("Polaris end-to-end journey, sidebar unlock, persistence, reset & error
     // Persistent left sidebar is now unlocked & visible!
     const sidebar = screen.getByLabelText("Journey navigation");
     expect(sidebar).toBeInTheDocument();
+    expect(
+      within(sidebar).getByRole("button", { name: /Trajectory/i })
+    ).toHaveAttribute("aria-current", "step");
     expect(within(sidebar).getByRole("button", { name: /Edit Constellation/i })).toBeInTheDocument();
 
-    // Toggle first task in 7-day sprint -> 1/5 completed, Day 2 becomes Immediate next step
+    // Toggle first task in 7-day sprint -> 1/5 completed
     expect(screen.getByText("0/5 completed")).toBeInTheDocument();
     await user.click(screen.getByText("Collect 3 cosmic visuals"));
     expect(screen.getByText("1/5 completed")).toBeInTheDocument();
@@ -394,6 +413,19 @@ describe("Polaris end-to-end journey, sidebar unlock, persistence, reset & error
     ).toBeInTheDocument();
     expect(screen.getByLabelText("Journey navigation")).toBeInTheDocument();
 
+    // Navigate between completed stages via sidebar -> Reflection, then back to Pathways showing stale warning after Round 1 edit
+    await user.click(
+      within(screen.getByLabelText("Journey navigation")).getByRole("button", {
+        name: /Reflection/i,
+      })
+    );
+    await screen.findByText(/The pattern emerging around you/i);
+    expect(
+      within(screen.getByLabelText("Journey navigation")).getByRole("button", {
+        name: /Reflection/i,
+      })
+    ).toHaveAttribute("aria-current", "step");
+
     // Edit Constellation from sidebar -> toggling Round 1 marks Reflection stale
     await user.click(
       within(screen.getByLabelText("Journey navigation")).getByRole("button", {
@@ -404,19 +436,121 @@ describe("Polaris end-to-end journey, sidebar unlock, persistence, reset & error
     await user.click(screen.getByRole("button", { name: /○ Round 1/i }));
     await user.click(screen.getByRole("button", { name: "Technology" }));
 
-    // Reset Journey restores Arrival and clears storage + sidebar
+    // Cancellation on Reset Journey keeps progress and closes via Cancel or Escape
     await user.click(
       within(screen.getByLabelText("Journey navigation")).getByRole("button", {
         name: /Reset Journey/i,
       })
     );
-    const dialog = screen.getByRole("dialog");
-    await user.click(within(dialog).getByRole("button", { name: "Reset Journey" }));
+    const cancelDialog = screen.getByRole("dialog");
+    expect(cancelDialog).toHaveAttribute("aria-modal", "true");
+    await user.click(within(cancelDialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByLabelText("Journey navigation")).toBeInTheDocument();
+
+    // Escape closes reset confirmation dialog without clearing progress
+    await user.click(
+      within(screen.getByLabelText("Journey navigation")).getByRole("button", {
+        name: /Reset Journey/i,
+      })
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByLabelText("Journey navigation")).toBeInTheDocument();
+
+    // Confirmed Reset Journey restores Arrival and clears storage + sidebar
+    await user.click(
+      within(screen.getByLabelText("Journey navigation")).getByRole("button", {
+        name: /Reset Journey/i,
+      })
+    );
+    const confirmDialog = screen.getByRole("dialog");
+    await user.click(within(confirmDialog).getByRole("button", { name: "Reset Journey" }));
 
     expect(
       await screen.findByRole("button", { name: "Begin Exploring" })
     ).toBeInTheDocument();
     expect(screen.queryByLabelText("Journey navigation")).toBeNull();
     expect(window.localStorage.getItem("polaris_journey_v1")).toBeNull();
+  }, 15000);
+
+  it("isolates Demo Mode so localStorage saved progress is never overwritten and Exit Sample restores saved state", async () => {
+    const user = userEvent.setup();
+    const saved = createInitialJourneyState();
+    saved.currentStage = "understand";
+    saved.highestStageIndex = 1;
+    saved.startingState = "curious-many";
+    saved.optionalInterest = "robotics and origami";
+    saveJourney(saved);
+
+    render(<App />);
+
+    // Saved progress exists, so Arrival shows Continue Journey & Start Fresh
+    expect(screen.getByRole("button", { name: "Continue Journey" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Explore a Sample Journey" }));
+
+    // Demo mode dynamically loads Reflection and exposes Exit Sample + Trajectory navigation
+    await screen.findByText("The pattern emerging around you");
+    await user.click(screen.getByRole("button", { name: "Trajectory" }));
+    await screen.findByRole("heading", { name: "7-Day Curiosity Sprint" });
+
+    // Interact inside Demo mode (toggle a task)
+    const demoTask = screen.getAllByRole("checkbox")[0];
+    await user.click(demoTask);
+
+    // Saved student localStorage must remain untouched!
+    const storedAfterDemoInteract = loadSavedJourney();
+    expect(storedAfterDemoInteract?.optionalInterest).toBe("robotics and origami");
+    expect(storedAfterDemoInteract?.currentStage).toBe("understand");
+
+    // Exiting Demo mode restores student's saved journey cleanly
+    await user.click(screen.getByRole("button", { name: "Exit Sample" }));
+    const mindInput = await screen.findByLabelText(/Anything specific already on your mind/i);
+    expect(mindInput).toHaveValue("robotics and origami");
+  });
+
+  it("prevents stale AI responses from overwriting newer student constellation selections", async () => {
+    const user = userEvent.setup();
+    let resolveStaleRound2!: (res: unknown) => void;
+    const fetchMock = vi.fn((_url: string, _init?: RequestInit) => {
+      return new Promise((resolve) => {
+        resolveStaleRound2 = resolve;
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "Begin Exploring" }));
+    await user.click(await screen.findByRole("button", { name: /No idea yet/i }));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+
+    await screen.findByRole("button", { name: "Space" });
+    // Trigger an AI call via uncertainty action (which loads Round 2)
+    await user.click(screen.getByRole("button", { name: "Surprise me." }));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // Before the Round 2 response resolves, navigate Back to Understand
+    // (unmounting/leaving or toggling an interest invalidates the in-flight slot)
+    await user.click(screen.getByRole("button", { name: "Back" }));
+    await screen.findByLabelText(/Anything specific already on your mind/i);
+
+    // Now resolve the obsolete Round 2 promise AFTER the user moved back/edited
+    resolveStaleRound2({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        source: "ai",
+        data: {
+          promptLabel: "STALE ROUND 2 SHOULD NOT OVERWRITE",
+          options: ["A", "B", "C", "D", "E", "F"],
+        },
+      }),
+    });
+
+    // Wait a tick and verify Round 2 was NOT forced over Understand or stale state
+    await waitFor(() => {
+      expect(screen.queryByText("STALE ROUND 2 SHOULD NOT OVERWRITE")).toBeNull();
+    });
   });
 });

@@ -1,9 +1,10 @@
 import type { PathwayOption } from "../types/polaris";
+import { PATHWAY_NAMES } from "./pathwayNames";
 
 export const INDIAN_PATHWAYS: PathwayOption[] = [
   {
     id: "science-pcm",
-    name: "Science (PCM — Physics, Chemistry, Mathematics)",
+    name: PATHWAY_NAMES["science-pcm"],
     category: "Academic Stream",
     summary:
       "Builds analytical, quantitative, and systems-thinking foundations. Keeps engineering, computing, architecture, design, and many commerce/humanities degrees open.",
@@ -37,7 +38,7 @@ export const INDIAN_PATHWAYS: PathwayOption[] = [
   },
   {
     id: "science-pcb",
-    name: "Science (PCB — Physics, Chemistry, Biology)",
+    name: PATHWAY_NAMES["science-pcb"],
     category: "Academic Stream",
     summary:
       "Focuses on life sciences, human health, ecology, and lab inquiry. Pair with Mathematics (PCMB) or Psychology/Biotech electives where offered.",
@@ -71,7 +72,7 @@ export const INDIAN_PATHWAYS: PathwayOption[] = [
   },
   {
     id: "commerce",
-    name: "Commerce (with or without Mathematics)",
+    name: PATHWAY_NAMES.commerce,
     category: "Academic Stream",
     summary:
       "Explores how businesses, markets, finance, and organizations operate. Adding Mathematics or Applied Math widens analytics and economics options.",
@@ -105,7 +106,7 @@ export const INDIAN_PATHWAYS: PathwayOption[] = [
   },
   {
     id: "humanities",
-    name: "Humanities / Arts",
+    name: PATHWAY_NAMES.humanities,
     category: "Academic Stream",
     summary:
       "Studies human society, psychology, policy, history, design, and communication. Ideal for curious thinkers who enjoy writing, people, and big questions.",
@@ -139,7 +140,7 @@ export const INDIAN_PATHWAYS: PathwayOption[] = [
   },
   {
     id: "vocational-diploma",
-    name: "Vocational / Skill-Based & Polytechnic Diploma Routes",
+    name: PATHWAY_NAMES["vocational-diploma"],
     category: "Vocational & Technical",
     summary:
       "Hands-on, applied learning right after Class 10—ranging from 3-year Polytechnic Engineering/Design diplomas to NSQF/CBSE skill subjects and ITIs.",

@@ -1,10 +1,14 @@
 import path from "node:path";
+import { createRequire } from "node:module";
 import { defineConfig } from "vitest/config";
 
-const frontendReactDir = path.resolve(__dirname, "frontend/node_modules/react");
-const frontendReactDomDir = path.resolve(
-  __dirname,
-  "frontend/node_modules/react-dom"
+const require = createRequire(import.meta.url);
+const frontendDir = path.resolve(__dirname, "frontend");
+const frontendReactDir = path.dirname(
+  require.resolve("react/package.json", { paths: [frontendDir, __dirname] })
+);
+const frontendReactDomDir = path.dirname(
+  require.resolve("react-dom/package.json", { paths: [frontendDir, __dirname] })
 );
 
 export default defineConfig({
@@ -17,6 +21,8 @@ export default defineConfig({
         "**/node_modules/**",
         "**/dist/**",
         "**/*.d.ts",
+        "**/*.types.ts",
+        "**/types.ts",
         "backend/src/server.ts",
         "backend/src/types/**",
         "frontend/src/main.tsx",

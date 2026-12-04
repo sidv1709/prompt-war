@@ -90,7 +90,7 @@ describe("GeminiAIService", () => {
       usageMetadata: {
         promptTokenCount: 10,
         candidatesTokenCount: 5,
-        totalTokens: 15,
+        totalTokenCount: 15,
       },
     });
 
@@ -345,7 +345,169 @@ describe("PolarisAIService orchestration & fallback resilience", () => {
     expect(roadmapRes.data.weeklyPlan[1].completed).toBe(false);
   });
 
-  it("validates logic-puzzle correctOrderIds against step ids and falls back on mismatch", async () => {
+  it("returns source='ai' for intersections and all five experience simulation schemas", async () => {
+    const mockAi = {
+      generateStructuredJson: vi.fn(),
+    };
+    const svc = new PolarisAIService(mockAi);
+
+    mockAi.generateStructuredJson.mockImplementationOnce(async ({ validate }) => ({
+      model: "gemini-3.5-flash-lite",
+      data: validate({
+        intersections: [
+          {
+            id: "i1",
+            fieldName: "Eco Telemetry",
+            connectedInterests: ["Space", "Nature"],
+            distinction: "emerging-niche",
+            distinctionNote: "Niche",
+            explanation: "Track ecosystems from orbit.",
+            realWorldActivities: ["Analyze NDVI", "Map forests"],
+            establishedRoles: ["Remote Sensing Analyst", "Geo Developer"],
+            suggestedExperienceType: "pattern-interpretation",
+            suggestedExperienceTopic: "Forest Cover",
+          },
+          {
+            id: "i2",
+            fieldName: "Human-Centered EdTech",
+            connectedInterests: ["Technology", "Creating art"],
+            distinction: "established-interdisciplinary",
+            distinctionNote: "Established",
+            explanation: "Design interactive tools.",
+            realWorldActivities: ["Prototype interfaces", "Test usability"],
+            establishedRoles: ["UX Designer", "Product Engineer"],
+            suggestedExperienceType: "design-planning",
+            suggestedExperienceTopic: "Student Studio",
+          },
+        ],
+      }),
+    }));
+
+    const intRes = await svc.generateIntersections(SAMPLE_CTX);
+    expect(intRes.source).toBe("ai");
+    expect(intRes.data).toHaveLength(2);
+
+    const expPayloads: Array<{
+      type: "design-planning" | "logic-puzzle" | "resource-allocation" | "pattern-interpretation" | "human-decision";
+      payload: Record<string, unknown>;
+    }> = [
+      {
+        type: "design-planning",
+        payload: {
+          id: "dp1",
+          title: "Solar Lab",
+          subtitle: "Budget",
+          goal: "Design",
+          context: "Context",
+          designChallenge: {
+            budgetPoints: 80,
+            maxSlots: 3,
+            features: [
+              { id: "f1", name: "Solar", cost: 25, impactTag: "Clean", description: "Sun" },
+              { id: "f2", name: "Battery", cost: 20, impactTag: "Store", description: "Backup" },
+              { id: "f3", name: "Sensor", cost: 15, impactTag: "Track", description: "Data" },
+              { id: "f4", name: "Shade", cost: 10, impactTag: "Cool", description: "Roof" },
+            ],
+          },
+        },
+      },
+      {
+        type: "logic-puzzle",
+        payload: {
+          id: "lp1",
+          title: "Relay Flow",
+          subtitle: "Order",
+          goal: "Sequence",
+          context: "Context",
+          logicPuzzle: {
+            scenarioRule: "Clean then alert",
+            steps: [
+              { id: "s1", label: "Read", hint: "h1" },
+              { id: "s2", label: "Filter", hint: "h2" },
+              { id: "s3", label: "Send", hint: "h3" },
+            ],
+            correctOrderIds: ["s1", "s2", "s3"],
+          },
+        },
+      },
+      {
+        type: "resource-allocation",
+        payload: {
+          id: "ra1",
+          title: "Eco Budget",
+          subtitle: "Balance",
+          goal: "Allocate",
+          context: "Context",
+          resourceAllocation: {
+            totalBudget: 100,
+            unitLabel: "pts",
+            categories: [
+              { id: "c1", name: "Water", description: "Clean", recommendedMin: 30, impactArea: "Health" },
+              { id: "c2", name: "Trees", description: "Shade", recommendedMin: 20, impactArea: "Air" },
+              { id: "c3", name: "Sensors", description: "Track", recommendedMin: 15, impactArea: "Data" },
+            ],
+          },
+        },
+      },
+      {
+        type: "pattern-interpretation",
+        payload: {
+          id: "pi1",
+          title: "Light Curve",
+          subtitle: "Signals",
+          goal: "Spot dip",
+          context: "Context",
+          patternInterpretation: {
+            datasetTitle: "Star Brightness",
+            xAxisLabel: "Night",
+            yAxisLabel: "Flux",
+            points: [
+              { label: "N1", value: 100 },
+              { label: "N2", value: 94, note: "Dip" },
+              { label: "N3", value: 99 },
+              { label: "N4", value: 93 },
+              { label: "N5", value: 100 },
+            ],
+            question: "What causes repeating dips?",
+            options: [
+              { id: "o1", label: "Orbiting planet", isReasonable: true, feedback: "Periodic dip" },
+              { id: "o2", label: "Moonlight", isReasonable: false, feedback: "Irregular" },
+            ],
+          },
+        },
+      },
+      {
+        type: "human-decision",
+        payload: {
+          id: "hd1",
+          title: "Library Access",
+          subtitle: "People",
+          goal: "Fair plan",
+          context: "Context",
+          humanDecision: {
+            dilemma: "How should seats be shared?",
+            stakeholders: ["Students", "Librarians"],
+            options: [
+              { id: "h1", label: "Quiet + Group zones", tradeoff: "Fewer silent seats", insight: "Serves both" },
+              { id: "h2", label: "Silent only", tradeoff: "No group work", insight: "One-sided" },
+            ],
+          },
+        },
+      },
+    ];
+
+    for (const item of expPayloads) {
+      mockAi.generateStructuredJson.mockImplementationOnce(async ({ validate }) => ({
+        model: "gemini-3.5-flash-lite",
+        data: validate(item.payload),
+      }));
+      const res = await svc.customizeExperience(SAMPLE_CTX, item.type, "Space");
+      expect(res.source).toBe("ai");
+      expect(res.data.type).toBe(item.type);
+    }
+  });
+
+  it("validates logic-puzzle correctOrderIds against step ids and falls back on malformed AI schemas", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     const mockAi = {
       generateStructuredJson: vi.fn(async ({ validate }) => ({
@@ -371,10 +533,61 @@ describe("PolarisAIService orchestration & fallback resilience", () => {
 
     const svc = new PolarisAIService(mockAi);
     const res = await svc.customizeExperience(SAMPLE_CTX, "logic-puzzle", "Robotics");
-
     expect(res.source).toBe("fallback");
     expect(res.data.type).toBe("logic-puzzle");
     expect(res.data.logicPuzzle?.steps.length).toBeGreaterThanOrEqual(3);
+
+    // Invalid intersections (< 2 items), invalid resource-allocation, invalid pattern, invalid human-decision, invalid roadmap
+    mockAi.generateStructuredJson.mockImplementationOnce(async ({ validate }) => ({
+      model: "m",
+      data: validate({ intersections: [] }),
+    }));
+    expect((await svc.generateIntersections(SAMPLE_CTX)).source).toBe("fallback");
+
+    mockAi.generateStructuredJson.mockImplementationOnce(async ({ validate }) => ({
+      model: "m",
+      data: validate({
+        id: "r",
+        title: "t",
+        subtitle: "s",
+        goal: "g",
+        context: "c",
+        resourceAllocation: { totalBudget: 100, unitLabel: "pts", categories: [] },
+      }),
+    }));
+    expect((await svc.customizeExperience(SAMPLE_CTX, "resource-allocation")).source).toBe("fallback");
+
+    mockAi.generateStructuredJson.mockImplementationOnce(async ({ validate }) => ({
+      model: "m",
+      data: validate({
+        id: "p",
+        title: "t",
+        subtitle: "s",
+        goal: "g",
+        context: "c",
+        patternInterpretation: { points: [], options: [] },
+      }),
+    }));
+    expect((await svc.customizeExperience(SAMPLE_CTX, "pattern-interpretation")).source).toBe("fallback");
+
+    mockAi.generateStructuredJson.mockImplementationOnce(async ({ validate }) => ({
+      model: "m",
+      data: validate({
+        id: "h",
+        title: "t",
+        subtitle: "s",
+        goal: "g",
+        context: "c",
+        humanDecision: { dilemma: "d", stakeholders: ["A", "B"], options: [] },
+      }),
+    }));
+    expect((await svc.customizeExperience(SAMPLE_CTX, "human-decision")).source).toBe("fallback");
+
+    mockAi.generateStructuredJson.mockImplementationOnce(async ({ validate }) => ({
+      model: "m",
+      data: validate({ directionTitle: "x", pathwayName: "y", timeline: [], weeklyPlan: [] }),
+    }));
+    expect((await svc.generateRoadmap(SAMPLE_CTX)).source).toBe("fallback");
     expect(warnSpy).toHaveBeenCalled();
   });
 
@@ -399,5 +612,53 @@ describe("PolarisAIService orchestration & fallback resilience", () => {
     expect(rateRes.source).toBe("fallback");
     expect(rateRes.fallbackReason).toContain("busy right now");
     expect(rateRes.data.directions.some((d) => d.isBroadeningAlternative)).toBe(true);
+  });
+
+  it("generates complete personalized fallbacks across sparse and multi-interest profiles", async () => {
+    const {
+      getFallbackExperience,
+      getFallbackInterests,
+      getFallbackIntersections,
+      getFallbackReflection,
+      getFallbackRoadmap,
+    } = await import("../src/services/polaris.fallbacks");
+
+    const sparseCtx: StudentContextPayload = {
+      startingState: "no-idea",
+      selectedInterests: [],
+      uncertaintyHistory: ["not-sure"],
+      roundNumber: 2,
+    };
+
+    expect(getFallbackInterests(2, sparseCtx).options.length).toBeGreaterThanOrEqual(6);
+    expect(getFallbackInterests(3, SAMPLE_CTX).options.length).toBeGreaterThanOrEqual(6);
+
+    const bioCtx: StudentContextPayload = {
+      startingState: "curious-many",
+      selectedInterests: ["Biology", "Music", "Helping people", "Storytelling"],
+      uncertaintyHistory: [],
+    };
+    expect(getFallbackIntersections(bioCtx).length).toBeGreaterThanOrEqual(2);
+    expect(getFallbackIntersections(sparseCtx).length).toBeGreaterThanOrEqual(2);
+
+    for (const t of [
+      "design-planning",
+      "logic-puzzle",
+      "resource-allocation",
+      "pattern-interpretation",
+      "human-decision",
+    ] as const) {
+      const exp = getFallbackExperience(t, "Solar Lab");
+      expect(exp.type).toBe(t);
+    }
+
+    const sparseRef = getFallbackReflection(sparseCtx);
+    expect(sparseRef.directions.some((d) => d.isBroadeningAlternative)).toBe(true);
+
+    const roadWithDone = getFallbackRoadmap("EdTech", "Humanities / Arts", [
+      "Explore a real-world example",
+    ]);
+    expect(roadWithDone.changeSummary).toContain("Preserved your 1 completed");
+    expect(roadWithDone.weeklyPlan[0].completed).toBe(true);
   });
 });

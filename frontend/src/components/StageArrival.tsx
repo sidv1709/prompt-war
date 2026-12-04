@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 interface StageArrivalProps {
   hasSavedProgress: boolean;
   playFullIntro?: boolean;
@@ -6,7 +8,7 @@ interface StageArrivalProps {
   onEnterDemo: () => void;
 }
 
-export function StageArrival({
+export const StageArrival = memo(function StageArrival({
   hasSavedProgress,
   playFullIntro = true,
   onStartNew,
@@ -92,4 +94,4 @@ export function StageArrival({
       )}
     </section>
   );
-}
+});

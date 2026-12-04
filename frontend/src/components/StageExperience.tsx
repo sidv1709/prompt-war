@@ -1,17 +1,38 @@
-import { memo, useEffect, useState } from "react";
+import { Suspense, lazy, memo, useEffect, useState } from "react";
 import type {
   AISource,
   ExperienceFeedback,
   ExperienceScenario,
   ExperienceType,
-} from "../../types/polaris";
+} from "../types/polaris";
 import { CelestialLoader } from "./CelestialIcons";
 import { SourceNotice } from "./SourceNotice";
-import { DesignPlanningSim } from "./experience/DesignPlanningSim";
-import { HumanDecisionSim } from "./experience/HumanDecisionSim";
-import { LogicPuzzleSim } from "./experience/LogicPuzzleSim";
-import { PatternInterpretationSim } from "./experience/PatternInterpretationSim";
-import { ResourceAllocationSim } from "./experience/ResourceAllocationSim";
+
+const DesignPlanningSim = lazy(() =>
+  import("./experience/DesignPlanningSim").then((m) => ({
+    default: m.DesignPlanningSim,
+  }))
+);
+const HumanDecisionSim = lazy(() =>
+  import("./experience/HumanDecisionSim").then((m) => ({
+    default: m.HumanDecisionSim,
+  }))
+);
+const LogicPuzzleSim = lazy(() =>
+  import("./experience/LogicPuzzleSim").then((m) => ({
+    default: m.LogicPuzzleSim,
+  }))
+);
+const PatternInterpretationSim = lazy(() =>
+  import("./experience/PatternInterpretationSim").then((m) => ({
+    default: m.PatternInterpretationSim,
+  }))
+);
+const ResourceAllocationSim = lazy(() =>
+  import("./experience/ResourceAllocationSim").then((m) => ({
+    default: m.ResourceAllocationSim,
+  }))
+);
 import type { SimulationOutcome } from "./experience/types";
 
 interface StageExperienceProps {
@@ -355,41 +376,45 @@ export const StageExperience = memo(function StageExperience({
             style={{ margin: "0.95rem 0 1.2rem" }}
           />
 
-          {scenario.type === "design-planning" && (
-            <DesignPlanningSim
-              key={scenario.id}
-              scenario={scenario}
-              onComplete={setSimulationOutcome}
-            />
-          )}
-          {scenario.type === "logic-puzzle" && (
-            <LogicPuzzleSim
-              key={scenario.id}
-              scenario={scenario}
-              onComplete={setSimulationOutcome}
-            />
-          )}
-          {scenario.type === "resource-allocation" && (
-            <ResourceAllocationSim
-              key={scenario.id}
-              scenario={scenario}
-              onComplete={setSimulationOutcome}
-            />
-          )}
-          {scenario.type === "pattern-interpretation" && (
-            <PatternInterpretationSim
-              key={scenario.id}
-              scenario={scenario}
-              onComplete={setSimulationOutcome}
-            />
-          )}
-          {scenario.type === "human-decision" && (
-            <HumanDecisionSim
-              key={scenario.id}
-              scenario={scenario}
-              onComplete={setSimulationOutcome}
-            />
-          )}
+          <Suspense
+            fallback={<CelestialLoader label="Preparing interactive sandbox..." />}
+          >
+            {scenario.type === "design-planning" && (
+              <DesignPlanningSim
+                key={scenario.id}
+                scenario={scenario}
+                onComplete={setSimulationOutcome}
+              />
+            )}
+            {scenario.type === "logic-puzzle" && (
+              <LogicPuzzleSim
+                key={scenario.id}
+                scenario={scenario}
+                onComplete={setSimulationOutcome}
+              />
+            )}
+            {scenario.type === "resource-allocation" && (
+              <ResourceAllocationSim
+                key={scenario.id}
+                scenario={scenario}
+                onComplete={setSimulationOutcome}
+              />
+            )}
+            {scenario.type === "pattern-interpretation" && (
+              <PatternInterpretationSim
+                key={scenario.id}
+                scenario={scenario}
+                onComplete={setSimulationOutcome}
+              />
+            )}
+            {scenario.type === "human-decision" && (
+              <HumanDecisionSim
+                key={scenario.id}
+                scenario={scenario}
+                onComplete={setSimulationOutcome}
+              />
+            )}
+          </Suspense>
         </div>
       )}
 

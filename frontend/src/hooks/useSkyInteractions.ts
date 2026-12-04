@@ -51,16 +51,17 @@ export function useSkyInteractions({
     [clearTapTimer]
   );
 
-  // Measure open sky container without triggering redundant state updates
+  // Measure open sky container without forcing layout reflows on every ResizeObserver tick
   useEffect(() => {
     const el = skyRef.current;
     if (!el) return;
 
-    const updateSize = () => {
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 100 && rect.height > 100) {
-        const nextW = Math.round(rect.width);
-        const nextH = Math.round(rect.height);
+    let rafId: number | null = null;
+
+    const applySize = (rawWidth: number, rawHeight: number) => {
+      if (rawWidth > 100 && rawHeight > 100) {
+        const nextW = Math.round(rawWidth);
+        const nextH = Math.round(rawHeight);
         setSkySize((prev) =>
           prev.width === nextW && prev.height === nextH
             ? prev
@@ -69,16 +70,45 @@ export function useSkyInteractions({
       }
     };
 
-    updateSize();
+    const scheduleUpdate = (rawWidth: number, rawHeight: number) => {
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null;
+        applySize(rawWidth, rawHeight);
+      });
+    };
+
+    const initialRect = el.getBoundingClientRect();
+    applySize(initialRect.width, initialRect.height);
 
     if (typeof ResizeObserver !== "undefined") {
-      const observer = new ResizeObserver(updateSize);
+      const observer = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        scheduleUpdate(entry.contentRect.width, entry.contentRect.height);
+      });
       observer.observe(el);
-      return () => observer.disconnect();
+      return () => {
+        observer.disconnect();
+        if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+        }
+      };
     }
 
-    window.addEventListener("resize", updateSize);
-    return () => window.removeEventListener("resize", updateSize);
+    const onResize = () => {
+      const rect = el.getBoundingClientRect();
+      scheduleUpdate(rect.width, rect.height);
+    };
+    window.addEventListener("resize", onResize);
+    return () => {
+      window.removeEventListener("resize", onResize);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
   }, []);
 
   // Track keyboard vs pointer modality and Escape dismissal
