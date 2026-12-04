@@ -6,6 +6,7 @@ export {
   isAIServiceError,
   normalizeAIError,
   type AIErrorCode,
+  type AIUpstreamDiagnostics,
 } from "./ai.errors";
 
 export type {

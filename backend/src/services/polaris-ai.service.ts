@@ -49,7 +49,13 @@ function serializeContext(ctx: StudentContextPayload): string {
 
 function fallbackReasonOf(err: unknown): string {
   if (isAIServiceError(err)) {
-    console.warn(`[polaris-ai] Falling back (${err.code}): ${err.message}`);
+    console.warn("[polaris-ai] Falling back", {
+      code: err.code,
+      model: err.upstream?.model ?? null,
+      httpStatus: err.upstream?.httpStatus ?? null,
+      upstreamCode: err.upstream?.upstreamCode ?? null,
+      message: err.message,
+    });
     if (err.code === "TIMEOUT") {
       return "Live AI personalization took a little too long, so you're seeing curated suggestions right now.";
     }

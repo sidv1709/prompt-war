@@ -3,7 +3,7 @@ import {
   ThinkingLevel,
   type GenerateContentConfig,
 } from "@google/genai";
-import { env } from "../config/env";
+import { env, resolveGeminiModel } from "../config/env";
 import { AIServiceError, normalizeAIError } from "./ai.errors";
 import type {
   AIServiceConfigSummary,
@@ -21,20 +21,20 @@ const DEFAULT_TEMPERATURE = 0.2;
 
 /**
  * Modular Gemini AI client wrapper for Polaris.
- * Handles key loading, timeout enforcement, structured JSON responses,
- * runtime validation, and secret-safe error normalization.
+ * Handles key loading, model resolution, timeout enforcement, structured JSON
+ * responses, runtime validation, and secret-safe error normalization.
  */
 export class GeminiAIService {
   private readonly explicitApiKey?: string;
-  private readonly defaultModel: string;
+  private readonly explicitDefaultModel?: string;
   private readonly defaultTimeoutMs: number;
   private client: GoogleGenAI | null = null;
   private cachedClientKey = "";
 
   constructor(options: GeminiAIServiceOptions = {}) {
     this.explicitApiKey = options.apiKey;
-    this.defaultModel =
-      (options.defaultModel ?? env.geminiModel).trim() || env.geminiModel;
+    const trimmedOptionModel = options.defaultModel?.trim();
+    this.explicitDefaultModel = trimmedOptionModel || undefined;
 
     const configuredTimeout = options.defaultTimeoutMs ?? env.geminiTimeoutMs;
     this.defaultTimeoutMs =
@@ -51,13 +51,24 @@ export class GeminiAIService {
     return (raw ?? "").trim();
   }
 
+  private resolveModel(overrideModel?: string): string {
+    const requested = overrideModel?.trim();
+    if (requested) {
+      return requested;
+    }
+    if (this.explicitDefaultModel) {
+      return this.explicitDefaultModel;
+    }
+    return resolveGeminiModel(process.env.GEMINI_MODEL);
+  }
+
   /**
    * Returns non-sensitive configuration metadata for diagnostics.
    */
   getConfigSummary(): AIServiceConfigSummary {
     return {
       configured: this.resolveApiKey().length > 0,
-      model: this.defaultModel,
+      model: this.resolveModel(),
       timeoutMs: this.defaultTimeoutMs,
     };
   }
@@ -132,7 +143,7 @@ export class GeminiAIService {
       );
     }
 
-    const model = request.model?.trim() || this.defaultModel;
+    const model = this.resolveModel(request.model);
     const isGemini4 = model.startsWith("gemini-4");
     const client = this.getClient();
     const controller = new AbortController();
@@ -198,7 +209,15 @@ export class GeminiAIService {
         usage,
       };
     } catch (error) {
-      throw normalizeAIError(error, timeoutMs, timedOut);
+      const normalized = normalizeAIError(error, timeoutMs, timedOut, model);
+      console.error("[gemini-service] Upstream request failed", {
+        model,
+        code: normalized.code,
+        httpStatus: normalized.upstream?.httpStatus ?? null,
+        upstreamCode: normalized.upstream?.upstreamCode ?? null,
+        reason: normalized.upstream?.reason ?? null,
+      });
+      throw normalized;
     } finally {
       clearTimeout(timer);
     }

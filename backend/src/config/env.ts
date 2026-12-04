@@ -24,12 +24,9 @@ function parsePositiveInt(value: string | undefined, fallback: number): number {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function resolveGeminiModel(rawModel: string | undefined): string {
+export function resolveGeminiModel(rawModel: string | undefined): string {
   const trimmed = rawModel?.trim();
-  if (!trimmed || trimmed === "gemini-3.5-flash-lite") {
-    return DEFAULT_GEMINI_MODEL;
-  }
-  return trimmed;
+  return trimmed || DEFAULT_GEMINI_MODEL;
 }
 
 function resolveCorsOrigin(rawOrigin: string | undefined): string {
